@@ -481,6 +481,9 @@ function parseAOA(aoa,pending){
 }
 async function onFile(file){
   try{ view.msg='Leyendo…'; draw(); await loadLib(); const buf=await file.arrayBuffer(); const aoa=readSheet(buf);
+    if(aoa.slice(0,5).some(row=>{ const h=(row||[]).map(norm); return h.includes('resultadodegestion')&&h.includes('fechaultimocontacto'); })){   // es el Excel de dirección, no la cartera
+      if(GER){ view.msg='Ese es el Excel de dirección, no la cartera. Ese archivo se llena desde la Consola GP.'; draw(); return; }
+      view.msg=''; draw(); await fillDireccion(file); return; }
     const r=parseAOA(aoa); if(r.err){view.msg=r.err;draw();return;}
     if(r.missing){ view.map={...r,name:file.name}; view.msg=''; draw(); return; }
     await finish(r.rows,file.name);
@@ -874,7 +877,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.38.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.38.1 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -3166,7 +3169,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.38.0';
+  const APP_VERSION = 'v2.38.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
