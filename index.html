@@ -409,6 +409,7 @@ if(window.TESTMODE){
 <div id="rnvPanel"><div class="rnv" id="rnvRoot"></div></div>
 <input type="file" id="rnvFile" accept=".xlsx,.xls,.csv" style="display:none">
 <input type="file" id="rnvImp" accept=".json,application/json" style="display:none">
+<input type="file" id="rnvDir" accept=".xlsx,.xls" style="display:none">
 <script>
 (function(){
 'use strict';
@@ -598,7 +599,7 @@ function draw(){
   const R=$('#rnvRoot'); if(!R) return; const oldTop={}; R.querySelectorAll('[data-row]').forEach(r=>{ oldTop[r.dataset.row]=r.getBoundingClientRect().top; }); let h='<div class="bar"><h2>🔁 Renovaciones</h2><span style="flex:1"></span><button class="b" data-a="close">Cerrar ✕</button></div>';
   h+='<div class="sub">Todo se queda en este navegador (no se manda ni se respalda en ningún lado). Sube el Excel de cartera; al subir uno nuevo se actualiza solo el avance y se conservan tus motivos y comentarios.</div>';
   h+='<div class="bar"><button class="b pri" data-a="up">📂 Subir cartera (.xlsx)</button>'+(cart?'<span class="sub">'+esc(cart.meta.name)+' · '+cart.meta.n.toLocaleString('es-MX')+' créditos · cargada '+fdate(cart.meta.at.slice(0,10))+'</span><button class="b" data-a="del">Borrar cartera</button>':'')+'</div>';
-  h+='<div class="bar"><button class="b" data-a="expm">📤 Exportar marcas</button><button class="b" data-a="impm">📥 Importar marcas</button><span class="sub">Solo viajan IDs de crédito, gestión, fechas y comentarios (sin cartera ni datos del cliente).</span></div>';
+  h+='<div class="bar"><button class="b" data-a="expm">📤 Exportar marcas</button><button class="b" data-a="impm">📥 Importar marcas</button>'+(GER?'':'<button class="b" data-a="dir" title="Sube el Excel que manda dirección: llena Fecha último contacto, Resultado de gestión, Fecha compromiso y Comentarios con tus marcas, cruzando por SafiCreditoID">📋 Llenar Excel de dirección</button>')+'<span class="sub">Solo viajan IDs de crédito, gestión, fechas y comentarios (sin cartera ni datos del cliente).</span></div>';
   if(view.exp&&cart){ const sc={}; cart.rows.forEach(r=>{ sc[r.suc]=1; }); h+='<div class="card"><b>¿De qué oficina exportas?</b><div class="bar">'+Object.keys(sc).sort().map(k=>{ const n=Object.keys(marksFor(k)).length; return '<button class="b" data-exp="'+esc(k)+'">📤 '+esc(k)+' ('+n+')</button>'; }).join('')+'<button class="b" data-a="expx">Cancelar</button></div></div>'; }
   if(view.msg) h+='<div class="sub" style="margin:4px 0"><b>'+esc(view.msg)+'</b></div>';
   if(view.pick){ h+='<div class="card"><b>¿Cuál es tu oficina?</b><div class="sub">El archivo trae varias; solo se guarda la que elijas.</div><div class="bar">'+view.pick.offs.map(o=>'<button class="b" data-off="'+esc(o)+'">'+esc(o)+'</button>').join('')+'</div></div>'; }
@@ -699,6 +700,7 @@ document.addEventListener('click',e=>{
     if(k==='close') $('#rnvPanel').classList.remove('on');
     else if(k==='up') $('#rnvFile').click();
     else if(k==='impm') $('#rnvImp').click();
+    else if(k==='dir') $('#rnvDir').click();
     else if(k==='expx'){ view.exp=false; draw(); }
     else if(k==='expm'){ if(GER||!cart){ if(!GER){ view.msg='Carga la cartera para exportar las marcas por oficina.'; draw(); } else doExport(''); } else { view.exp=true; draw(); } }
     else if(k==='copylist'){ copyList(); }
@@ -728,6 +730,41 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t.closest('#rnvPan
   else if(t.dataset.g!=null){ const id=t.dataset.g, v=t.value; if(v===''){ const m=marks[id]=marks[id]||{}; delete m.g; delete m.mot; m.no=false; save(); draw(); } else askGest(id,v); }
   else if(t.dataset.fc!=null){ const m=marks[t.dataset.fc]=marks[t.dataset.fc]||{}; if(t.value) m.fc=t.value; else delete m.fc; m.ts=Date.now(); view.flash=t.dataset.fc; save(); draw(); } });
 document.addEventListener('input',e=>{ const t=e.target; if(t.dataset&&t.dataset.a==='q'&&t.closest('#rnvPanel')){ view.q=t.value; const p=t.selectionStart; draw(); const n=document.querySelector('[data-a="q"]'); if(n){n.focus(); try{n.setSelectionRange(p,p);}catch(_){}} } });
+// Llena S–V del Excel de dirección con las marcas (cruce por SafiCreditoID). No pisa celdas que ya traen dato.
+async function fillDireccion(file){
+  try{ await loadLib(); }catch(err){ view.msg=err.message; draw(); return; }
+  let wb; try{ wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true}); }catch(err){ view.msg='No pude leer ese Excel.'; draw(); return; }
+  const ws=wb.Sheets[wb.SheetNames[0]]; if(!ws||!ws['!ref']){ view.msg='El Excel está vacío.'; draw(); return; }
+  const rg=XLSX.utils.decode_range(ws['!ref']), col={};
+  for(let c=rg.s.c;c<=rg.e.c;c++){ const h=ws[XLSX.utils.encode_cell({r:0,c})]; if(h) col[norm(h.v)]=c; }
+  const cI=col.saficreditoid, cS=col.fechaultimocontacto, cT=col.resultadodegestion, cU=col.fechacompromiso, cV=col.comentarios, cE=col.sucursal;
+  if(cI==null||cS==null||cT==null||cU==null||cV==null){ view.msg='No encontré las columnas SafiCreditoID, Fecha último contacto, Resultado de gestión, Fecha compromiso y Comentarios en la fila 1.'; draw(); return; }
+  const byC={}; if(cart) cart.rows.forEach(r=>(byC[r.cid]=byC[r.cid]||[]).push(r));
+  const renov=id=>{ if(!cart) return false; const r=cart.rows.find(x=>x.id===id); if(!r) return false; return (byC[r.cid]||[]).some(x=>x!==r&&(x.ini||'')>(r.ini||'')); };
+  const put=(r,c,v,date)=>{ const a=XLSX.utils.encode_cell({r,c}), x=ws[a]; if(x&&x.v!=null&&x.v!=='') return false; ws[a]=date?{t:'d',v:new Date(v+'T12:00:00'),z:'dd/mm/yyyy'}:{t:'s',v:String(v)}; return true; };
+  const f2=d=>d.slice(8,10)+'/'+d.slice(5,7);
+  let ok=0, ren=0, sin={}, n=0;
+  for(let r=1;r<=rg.e.r;r++){
+    const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue; n++;
+    const id=String(c0.v).trim(), m=marks[id]||{}, com=(m.com||[]);
+    const dts=com.map(c=>c.d).concat(m.ts?[new Date(m.ts-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)]:[]).sort();
+    let t=m.g?GL[m.g]+(m.g==='no'&&m.mot?': '+m.mot:''):'';
+    if(!t&&renov(id)){ t='Renovado'; ren++; }
+    if(!t&&!com.length){ const e=cE!=null&&ws[XLSX.utils.encode_cell({r,c:cE})]; const k=e?String(e.v):'(sin oficina)'; sin[k]=(sin[k]||0)+1; continue; }
+    let any=false;
+    if(dts.length) any=put(r,cS,dts[dts.length-1],true)||any;
+    if(t) any=put(r,cT,t)||any;
+    if(m.fc&&m.g!=='no') any=put(r,cU,m.fc,true)||any;
+    if(com.length) any=put(r,cV,com.slice(-3).map(c=>f2(c.d)+' '+c.x).join(' | ').slice(0,400))||any;
+    if(any) ok++;
+  }
+  const nm=(file.name||'renovaciones.xlsx').replace(/\.xlsx?$/i,'');
+  XLSX.writeFile(wb,nm+'_llenado_'+today()+'.xlsx',{cellDates:true});
+  const falta=Object.entries(sin).map(([k,v])=>k+': '+v).join(' · ');
+  view.msg='📋 Excel de dirección listo: '+ok+' de '+n+' filas llenadas ('+ren+' como Renovado).'+(falta?' Sin gestión capturada → '+falta+'.':'');
+  draw();
+}
+$('#rnvDir').addEventListener('change',e=>{ const f=e.target.files[0]; e.target.value=''; if(f) fillDireccion(f); });
 $('#rnvImp').addEventListener('change',e=>{ const f=e.target.files[0]; e.target.value=''; if(f) importFile(f); });
 $('#rnvFile').addEventListener('change',e=>{ const f=e.target.files[0]; e.target.value=''; if(f) onFile(f); });
 idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().slice(0,7); view.month=m.includes(mes)?mes:(m[m.length-1]||mes); } }).catch(()=>{});
@@ -823,7 +860,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.36.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.37.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -3115,7 +3152,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.36.0';
+  const APP_VERSION = 'v2.37.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
