@@ -755,7 +755,7 @@ async function fillDireccion(file){
   if(cI==null||cS==null||cT==null||cU==null||cV==null){ view.msg='No encontré las columnas SafiCreditoID, Fecha último contacto, Resultado de gestión, Fecha compromiso y Comentarios en los encabezados.'; draw(); return; }
   const byC={}; if(cart) cart.rows.forEach(r=>(byC[r.cid]=byC[r.cid]||[]).push(r));
   const renov=id=>{ if(!cart) return false; const r=cart.rows.find(x=>x.id===id); if(!r) return false; return (byC[r.cid]||[]).some(x=>x!==r&&(x.ini||'')>(r.ini||'')); };
-  const put=(r,c,v,date)=>{ const a=XLSX.utils.encode_cell({r,c}), x=ws[a]; if(x&&x.v!=null&&x.v!=='') return false; ws[a]=date?{t:'d',v:new Date(v+'T12:00:00'),z:'dd/mm/yyyy'}:{t:'s',v:String(v)}; return true; };
+  const put=(r,c,v,date)=>{ const a=XLSX.utils.encode_cell({r,c}), x=ws[a]; if(x&&x.v!=null&&x.v!==''&&String(x.v)===String(v)) return false; ws[a]=date?{t:'d',v:new Date(v+'T12:00:00'),z:'dd/mm/yyyy'}:{t:'s',v:String(v)}; return true; };
   const f2=d=>d.slice(8,10)+'/'+d.slice(5,7);
   // Guarda el análisis de dirección (AC), promedio de atraso (AD) y bitácora para verlo y filtrarlo en cada cliente
   const cA=col.resultadoanalisis, cD=col.promdiasatrasobase, cR=col.rechazosenbitacora, cL=col.ultimoestatusanalisis;
@@ -786,7 +786,8 @@ async function fillDireccion(file){
     if(dts.length) any=put(r,cS,dts[dts.length-1],true)||any;
     if(t) any=put(r,cT,t)||any;
     if(m.fc&&m.g!=='no') any=put(r,cU,m.fc,true)||any;
-    if(com.length) any=put(r,cV,com.slice(-3).map(c=>f2(c.d)+' '+c.x).join(' | ').slice(0,400))||any;
+    const det=(m.g==='no'&&m.mot)?m.mot:(['visita','espera','prox'].includes(m.g)?GL[m.g]:'');   // detalle que la lista cerrada de T no puede llevar
+    if(com.length||det) any=put(r,cV,((det&&!rn?'['+det+'] ':'')+com.slice(-3).map(c=>f2(c.d)+' '+c.x).join(' | ')).trim().slice(0,400))||any;
     if(any) ok++;
   }
   const nm=(file.name||'renovaciones.xlsx').replace(/\.xlsx?$/i,'');
@@ -893,7 +894,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.1 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.3 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -3185,7 +3186,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.39.1';
+  const APP_VERSION = 'v2.39.3';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
