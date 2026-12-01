@@ -760,10 +760,13 @@ async function fillDireccion(file){
   const cA=col.resultadoanalisis, cD=col.promdiasatrasobase, cR=col.rechazosenbitacora, cL=col.ultimoestatusanalisis;
   let nd=0; if(cA!=null||cD!=null){ dirx={}; for(let r=1;r<=rg.e.r;r++){ const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue; const g=c=>{ const x=c!=null&&ws[XLSX.utils.encode_cell({r,c})]; return x&&x.v!=null?x.v:''; };
     dirx[String(c0.v).trim()]={an:String(g(cA)||''),ad:g(cD),rc:g(cR),ul:String(g(cL)||'')}; nd++; } jset('dir',dirx); }
+  const mineIds=cart?new Set(cart.rows.map(x=>x.id)):null, mineRows=[];
   let ok=0, ren=0, sin={}, n=0;
   for(let r=1;r<=rg.e.r;r++){
-    const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue; n++;
-    const id=String(c0.v).trim(), m=marks[id]||{}, com=(m.com||[]);
+    const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue;
+    const id=String(c0.v).trim(); if(mineIds&&!mineIds.has(id)) continue;   // el archivo trae todas las regiones: solo se tocan las filas de tu cartera
+    n++; mineRows.push(r+1);
+    const m=marks[id]||{}, com=(m.com||[]);
     const dts=m.cd?[m.cd]:com.map(c=>c.d).concat(m.ts?[new Date(m.ts-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)]:[]).sort();
     let t=m.g?GL[m.g]+(m.g==='no'&&m.mot?': '+m.mot:''):'';
     if(!t&&renov(id)){ t='Renovado'; ren++; }
@@ -777,8 +780,10 @@ async function fillDireccion(file){
   }
   const nm=(file.name||'renovaciones.xlsx').replace(/\.xlsx?$/i,'');
   XLSX.writeFile(wb,nm+'_llenado_'+today()+'.xlsx',{cellDates:true});
+  let rango=''; if(mineRows.length){ const a=mineRows[0], z=mineRows[mineRows.length-1];
+    rango=(z-a+1===mineRows.length)?' Tus filas están juntas: de la '+a+' a la '+z+' → copia S'+a+':V'+z+' y pégalas en esas mismas celdas del archivo en la nube.':' Tus filas NO están juntas (de la '+a+' a la '+z+'): no pegues en bloque, usa la fórmula BUSCARX.'; }
   const falta=Object.entries(sin).map(([k,v])=>k+': '+v).join(' · ');
-  view.msg='📋 Excel de dirección listo: '+ok+' de '+n+' filas llenadas ('+ren+' como Renovado)'+(nd?' · análisis y prom. de atraso cargados de '+nd+' clientes (filtro 🏛 Análisis).':'.')+(falta?' Sin gestión capturada → '+falta+'.':'');
+  view.msg='📋 Excel de dirección listo: '+ok+' de '+n+' filas llenadas ('+ren+' como Renovado)'+(nd?' · análisis y prom. de atraso cargados (filtro 🏛 Análisis).':'.')+rango+(falta?' Sin gestión capturada → '+falta+'.':'');
   draw();
 }
 $('#rnvDir').addEventListener('change',e=>{ const f=e.target.files[0]; e.target.value=''; if(f) fillDireccion(f); });
@@ -877,7 +882,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.38.1 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -3169,7 +3174,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.38.1';
+  const APP_VERSION = 'v2.39.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
