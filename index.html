@@ -746,30 +746,41 @@ document.addEventListener('input',e=>{ const t=e.target; if(t.dataset&&t.dataset
 // Llena S–V del Excel de dirección con las marcas (cruce por SafiCreditoID). No pisa celdas que ya traen dato.
 async function fillDireccion(file){
   try{ await loadLib(); }catch(err){ view.msg=err.message; draw(); return; }
-  let wb; try{ wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true}); }catch(err){ view.msg='No pude leer ese Excel.'; draw(); return; }
+  let wb; try{ wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true,sheets:0}); }catch(err){ view.msg='No pude leer ese Excel.'; draw(); return; }
   const ws=wb.Sheets[wb.SheetNames[0]]; if(!ws||!ws['!ref']){ view.msg='El Excel está vacío.'; draw(); return; }
   const rg=XLSX.utils.decode_range(ws['!ref']), col={};
-  for(let c=rg.s.c;c<=rg.e.c;c++){ const h=ws[XLSX.utils.encode_cell({r:0,c})]; if(h) col[norm(h.v)]=c; }
+  let hr=0; for(let r=0;r<Math.min(rg.e.r,12);r++){ let f=false; for(let c=rg.s.c;c<=rg.e.c;c++){ const h=ws[XLSX.utils.encode_cell({r,c})]; if(h&&norm(h.v)==='saficreditoid'){ f=true; break; } } if(f){ hr=r; break; } }   // el encabezado puede venir en la fila 4
+  for(let c=rg.s.c;c<=rg.e.c;c++){ const h=ws[XLSX.utils.encode_cell({r:hr,c})]; if(h) col[norm(h.v)]=c; }
   const cI=col.saficreditoid, cS=col.fechaultimocontacto, cT=col.resultadodegestion, cU=col.fechacompromiso, cV=col.comentarios, cE=col.sucursal;
-  if(cI==null||cS==null||cT==null||cU==null||cV==null){ view.msg='No encontré las columnas SafiCreditoID, Fecha último contacto, Resultado de gestión, Fecha compromiso y Comentarios en la fila 1.'; draw(); return; }
+  if(cI==null||cS==null||cT==null||cU==null||cV==null){ view.msg='No encontré las columnas SafiCreditoID, Fecha último contacto, Resultado de gestión, Fecha compromiso y Comentarios en los encabezados.'; draw(); return; }
   const byC={}; if(cart) cart.rows.forEach(r=>(byC[r.cid]=byC[r.cid]||[]).push(r));
   const renov=id=>{ if(!cart) return false; const r=cart.rows.find(x=>x.id===id); if(!r) return false; return (byC[r.cid]||[]).some(x=>x!==r&&(x.ini||'')>(r.ini||'')); };
   const put=(r,c,v,date)=>{ const a=XLSX.utils.encode_cell({r,c}), x=ws[a]; if(x&&x.v!=null&&x.v!=='') return false; ws[a]=date?{t:'d',v:new Date(v+'T12:00:00'),z:'dd/mm/yyyy'}:{t:'s',v:String(v)}; return true; };
   const f2=d=>d.slice(8,10)+'/'+d.slice(5,7);
   // Guarda el análisis de dirección (AC), promedio de atraso (AD) y bitácora para verlo y filtrarlo en cada cliente
   const cA=col.resultadoanalisis, cD=col.promdiasatrasobase, cR=col.rechazosenbitacora, cL=col.ultimoestatusanalisis;
-  let nd=0; if(cA!=null||cD!=null){ dirx={}; for(let r=1;r<=rg.e.r;r++){ const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue; const g=c=>{ const x=c!=null&&ws[XLSX.utils.encode_cell({r,c})]; return x&&x.v!=null?x.v:''; };
+  let nd=0; if(cA!=null||cD!=null){ dirx={}; for(let r=hr+1;r<=rg.e.r;r++){ const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue; const g=c=>{ const x=c!=null&&ws[XLSX.utils.encode_cell({r,c})]; return x&&x.v!=null?x.v:''; };
     dirx[String(c0.v).trim()]={an:String(g(cA)||''),ad:g(cD),rc:g(cR),ul:String(g(cL)||'')}; nd++; } jset('dir',dirx); }
   const mineIds=cart?new Set(cart.rows.map(x=>x.id)):null, mineRows=[];
+  const cB=col.estatusinicial, noLoc=/no localiz|no contest|no responde|ilocaliz|no (lo|la) encuentr/;
+  // Correspondencia con la lista cerrada de "Resultado de gestión" de dirección
+  const mapT=(m,rn,liq,com)=>{ const c=com.map(x=>x.x).join(' ').toLowerCase(), g=m.g;
+    if(rn) return 'Renovado'; if(noLoc.test(c)) return 'No localizado';
+    if(g==='tiempo'||g==='si'||g==='prox') return 'Promesa de renovación';
+    if(g==='espera') return 'Contactado - interesado';
+    if(g==='visita') return 'Pendiente de contactar';
+    if(g==='no'){ const mo=(m.mot||'').toLowerCase(); if(/mora|bur[oó]/.test(mo)) return (/bur[oó]/.test(c)&&!/mora|atras/.test(c))?'Rechazo por buró':'No renueva por mora';
+      if(/prestanombre|approval|mesa|anális/.test(mo)) return 'Rechazo por análisis'; return 'No desea renovar'; }
+    if(com.length) return liq?'Liquidó sin renovar':'Pendiente de contactar'; return ''; };
   let ok=0, ren=0, sin={}, n=0;
-  for(let r=1;r<=rg.e.r;r++){
+  for(let r=hr+1;r<=rg.e.r;r++){
     const c0=ws[XLSX.utils.encode_cell({r,c:cI})]; if(!c0||c0.v==null) continue;
     const id=String(c0.v).trim(); if(mineIds&&!mineIds.has(id)) continue;   // el archivo trae todas las regiones: solo se tocan las filas de tu cartera
     n++; mineRows.push(r+1);
     const m=marks[id]||{}, com=(m.com||[]);
     const dts=m.cd?[m.cd]:com.map(c=>c.d).concat(m.ts?[new Date(m.ts-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)]:[]).sort();
-    let t=m.g?GL[m.g]+(m.g==='no'&&m.mot?': '+m.mot:''):'';
-    if(!t&&renov(id)){ t='Renovado'; ren++; }
+    const rn=renov(id), bs=cB!=null&&ws[XLSX.utils.encode_cell({r,c:cB})], liq=!!(bs&&/liq no renov/i.test(String(bs.v)));
+    const t=mapT(m,rn,liq,com); if(t==='Renovado') ren++;
     if(!t&&!com.length){ const e=cE!=null&&ws[XLSX.utils.encode_cell({r,c:cE})]; const k=e?String(e.v):'(sin oficina)'; sin[k]=(sin[k]||0)+1; continue; }
     let any=false;
     if(dts.length) any=put(r,cS,dts[dts.length-1],true)||any;
@@ -882,7 +893,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.1 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -3174,7 +3185,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.39.0';
+  const APP_VERSION = 'v2.39.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
