@@ -894,7 +894,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.3 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.4 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -3186,7 +3186,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.39.3';
+  const APP_VERSION = 'v2.39.4';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
@@ -3215,7 +3215,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     }
     async function aplicar(){
       try{ const reg = await navigator.serviceWorker.getRegistration(); if(reg) await reg.update(); }catch(e){}
-      try{ const ks = await caches.keys(); await Promise.all(ks.filter(k=>k.startsWith(PFX)).map(k=>caches.delete(k))); }catch(e){}
+      // (ya NO se borra el caché aquí: si la señal se cae justo ahora, la app debe poder abrir con la copia guardada)
       location.reload();
     }
     async function revisar(modo){
