@@ -894,7 +894,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.39.4 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.40.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -1806,10 +1806,33 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const hoyD = new Date(hoy+'T12:00:00');
         const com = (e.comments||[]).slice().sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
         const ult = com.length ? com[com.length-1] : null;
-        rows.push({suc:data.sucursal||k, reg:data.region||'Jalisco', nom:e.name, tipo:TIPO[e.tipo]||e.tipo||'', monto:e.monto||0, fecha:des?hoyD:(e.fechaEst&&e.fechaEst>=hoy)?new Date(e.fechaEst+'T12:00:00'):apl?null:(e.porDesembolsar?hoyD:man), status:st[0], ord:st[1], hoy:des||(!apl&&!!e.porDesembolsar&&!(e.fechaEst&&e.fechaEst>hoy)), des});
+        rows.push({key:k+'|'+(e.id||e.name), suc:data.sucursal||k, reg:data.region||'Jalisco', nom:e.name, tipo:TIPO[e.tipo]||e.tipo||'', monto:e.monto||0, fecha:des?hoyD:(e.fechaEst&&e.fechaEst>=hoy)?new Date(e.fechaEst+'T12:00:00'):apl?null:(e.porDesembolsar?hoyD:man), status:st[0], ord:st[1], hoy:des||(!apl&&!!e.porDesembolsar&&!(e.fechaEst&&e.fechaEst>hoy)), des});
         if(apl || (ult && dayGap(ult.date||hoy, hoy)<=3)) notas.push([data.sucursal||k, e.name, apl?st[0]+' — aplazado hoy (sin fecha)':st[0], ult ? (ult.date||'')+' '+(ult.text||'') : '', apl?((e.difs||[]).filter(x=>x.d===hoy).map(x=>x.motivo).filter(Boolean).join('; ')):'']);
       });
     });
+    // Lista base del día: lo que ya se mandó en un corte NO desaparece; solo cambia su estatus (Desembolsado, Rechazado…).
+    const BK = 'director:pronBase'; let base = {date:hoy, rows:{}};
+    try{ const b = JSON.parse(lsGet(BK)||'null'); if(b && b.date===hoy && b.rows) base = b; }catch(e){}
+    const vivas = new Set(rows.map(r=>r.key)), iso = d => d ? toDateStr(d) : null;
+    let mantenidas = 0;
+    Object.entries(base.rows).forEach(([key,b])=>{
+      if(vivas.has(key)) return;
+      const [bk,id] = [key.slice(0,key.indexOf('|')), key.slice(key.indexOf('|')+1)];
+      if(ign[bk]) return;
+      const data = branches[bk], e = data && (data.crecimiento||[]).find(x=>(x.id||x.name)===id);
+      const fb = b.fecha ? new Date(b.fecha+'T12:00:00') : null;
+      const R = {key, suc:b.suc, reg:b.reg, nom:b.nom, tipo:b.tipo, monto:(e&&e.monto)||b.monto, fecha:fb, status:b.status, ord:4, hoy:false, des:false, nota:''};
+      if(!e){ R.status = (b.status||'')+' (ya no aparece en el corte — revisar)'; }
+      else if(e.status==='desembolsado'){ R.status='Desembolsado'; R.ord=-1; R.des=true; R.fecha=new Date(hoy+'T12:00:00'); }
+      else if(e.status==='rechazado'){ R.status='Rechazado'; R.ord=3; }
+      else { R.status = STATUS_LABELS[e.status]||e.status||b.status; R.ord=3; }
+      const com = (e&&e.comments||[]).slice().sort((x,y)=>((x.date||'')+(x.time||'')).localeCompare((y.date||'')+(y.time||'')));
+      if(com.length) R.nota = (com[com.length-1].date||'')+' '+(com[com.length-1].text||'');
+      rows.push(R); mantenidas++;
+      notas.push([R.suc, R.nom, R.status+' — venía en el pronóstico de hoy', R.nota, '']);
+    });
+    rows.forEach(r=>{ base.rows[r.key] = {suc:r.suc, reg:r.reg, nom:r.nom, tipo:r.tipo, monto:r.monto, fecha:iso(r.fecha), status:r.des?'Desembolsado':r.status}; });
+    lsSet(BK, JSON.stringify(base));
     if(!rows.length){ toast('No hay expedientes por firmar, en mesa o por enviar'); return; }
     rows.sort((a,b)=>a.suc.localeCompare(b.suc)||a.ord-b.ord||a.nom.localeCompare(b.nom));
     try{ await loadXlsx(); }catch(err){ toast(err.message); return; }
@@ -1822,7 +1845,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Pronóstico'); XLSX.utils.book_append_sheet(wb, wn, 'Revisar notas');
     XLSX.writeFile(wb, 'Pronostico_desembolsos_'+hoy+'.xlsx', {cellDates:true});
     const sum = f => rows.filter(f).reduce((t,r)=>t+r.monto,0), dHoy = sum(r=>r.des), pHoy = sum(r=>r.hoy&&!r.des);
-    toast('Excel listo · HOY al cierre: '+fmtMoney(dHoy+pHoy)+' (ya desembolsado '+fmtMoney(dHoy)+' + marcado 📌 '+fmtMoney(pHoy)+') · el resto va a mañana');
+    toast((mantenidas?mantenidas+' de cortes anteriores se mantienen con su estatus · ':'')+'Excel listo · HOY al cierre: '+fmtMoney(dHoy+pHoy)+' (ya desembolsado '+fmtMoney(dHoy)+' + marcado 📌 '+fmtMoney(pHoy)+') · el resto va a mañana');
   }
   async function exportarPlantilla(){
     const ents = Object.entries(branches).sort((a,b)=>(a[1].sucursal||a[0]).localeCompare(b[1].sucursal||b[0]));
@@ -3186,7 +3209,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.39.4';
+  const APP_VERSION = 'v2.40.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
