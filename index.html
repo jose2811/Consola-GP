@@ -292,6 +292,23 @@
   .comp-alert b{font-weight:700;}
   .comp-alert .ca-line{display:block;margin-top:2px;color:var(--text,inherit);font-weight:500;}
   .comp-alert .ca-note{color:var(--muted);font-weight:500;}
+  .cz-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+  .cz-hd .sol-title{margin:0;flex:1;cursor:pointer;}
+  .cz-btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;color:inherit;}
+  .cz-btn.pri{background:var(--ink);color:#fff;border-color:var(--ink);}
+  .cz-btn.chat{background:#e3eefc;border-color:#9ec1f5;color:#1E5FA8;}
+  .cz-btn.on{background:var(--ink);color:#fff;border-color:var(--ink);}
+  .cz-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .cz-it{border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--surface);}
+  .cz-it.w3{border-left-color:var(--warn);}.cz-it.w7{border-left-color:var(--danger);}
+  .cz-top{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:700;color:var(--muted);}
+  .cz-days{font-family:monospace;border-radius:99px;padding:1px 9px;background:var(--neutral-soft);color:var(--ink);}
+  .cz-it.w3 .cz-days{background:var(--warn-soft);color:var(--warn);}.cz-it.w7 .cz-days{background:var(--danger-soft);color:var(--danger);}
+  .cz-nm{font-size:14px;margin:2px 0;}.cz-who{font-size:11.5px;font-weight:700;color:#1E5FA8;}
+  .cz-tx{font-size:12.8px;margin-top:3px;white-space:pre-wrap;word-break:break-word;}.cz-nt{font-size:12px;color:var(--muted);margin-top:2px;}
+  .cz-esc{font-size:11.5px;margin-top:4px;color:var(--muted);font-weight:600;}.cz-esc.warn{color:var(--danger);}
+  .cz-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .cz-cfg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 8px;}.cz-cfg input{border:1px solid var(--line);border-radius:8px;padding:7px 8px;font:inherit;font-size:13px;}
   .sol-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px 8px;margin-bottom:12px;}
   .sol-title{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
   .sol-title .sol-n{background:var(--warn-soft);color:var(--warn);border-radius:99px;padding:1px 8px;margin-left:4px;}
@@ -835,6 +852,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="lastUpdatedList"></div>
   </div>
 
+  <div class="sol-box" id="casosWrap" style="display:none;"></div>
   <div class="sol-box" id="solicitudesWrap" style="display:none;"></div>
 
   <div class="upload-box" id="uploadBox">
@@ -894,7 +912,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.41.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.42.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -1047,7 +1065,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // Datos que SOLO existen en la consola (fechas capturadas por el director, marcas de
   // "atendida"): el reporte del gerente no los trae, así que al recibir un reporte
   // nuevo hay que conservarlos en vez de pisarlos.
-  const DIRECTOR_ONLY_FIELDS = ['overrides','gerenteInfo','solicitudesAtendidas','notasGP'];
+  const DIRECTOR_ONLY_FIELDS = ['overrides','gerenteInfo','solicitudesAtendidas','notasGP','casosEsc'];
   function stripDirectorOnly(o){ if(!o) return o; const c = {...o}; DIRECTOR_ONLY_FIELDS.forEach(f=>delete c[f]); return c; }
   function adoptBranch(key, incoming){
     const prev = branches[key];
@@ -2421,6 +2439,116 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     renderSolicitudes(); renderLastUpdated();
   });
 
+  // ---------- Seguimientos: créditos / trámites atorados que capturan los gerentes ----------
+  // Llegan en el envío (data.casos). Desde aquí se escalan por WhatsApp: al chat de tickets (mensaje corto,
+  // solo con # de ticket) o a Caty (MAI 2) / Abel (General) con todo el detalle. El registro de a quién y cuándo
+  // se escaló vive solo en la consola (casosEsc), por caso.
+  const CZ_KEY = 'director:contactos';
+  const CZ_T = {ticket:'🎫 Ticket', excep:'🔓 Excepción / VoBo', recon:'⚖️ Rechazo en reconsideración', otro:'📝 Otro'};
+  const CZ_A = {mai2:{lbl:'MAI 2', quien:'Caty', k:'caty'}, gen:{lbl:'General', quien:'Abel', k:'abel'}};
+  let czFiltro = 'todos', czOpen = true, czCfgOpen = false;
+  const czCont = () => { try{ return JSON.parse(lsGet(CZ_KEY)||'{}')||{}; }catch(e){ return {}; } };
+  const czDias = d => { if(!d) return 0; return Math.max(0, Math.round((new Date(todayStr()+'T00:00:00') - new Date(String(d).slice(0,10)+'T00:00:00'))/86400000)); };
+  const czEdad = n => n===0?'hoy':n===1?'hace 1 día':'hace '+n+' días';
+  const czDD = d => String(d||'').slice(8,10)+'/'+String(d||'').slice(5,7);
+  function czLista(){
+    const L = [];
+    Object.entries(branches).forEach(([suc,data])=>{
+      (Array.isArray(data.casos)?data.casos:[]).filter(c=>c.estado!=='resuelto').forEach(c=>{
+        L.push({suc, nombre:data.sucursal||suc, gerente:data.gerente||'', c, esc:(data.casosEsc&&data.casosEsc[c.id])||[], envio:data.exportedAt||''});
+      });
+    });
+    L.sort((a,b)=>(a.c.abierto||'').localeCompare(b.c.abierto||''));
+    return L;
+  }
+  function czMsgChat(it){ return 'Buen día, ¿me podrían apoyar con el seguimiento del ticket '+it.c.ticket+'? Gracias.'; }
+  function czMsgDetalle(it){
+    const c = it.c, A = CZ_A[c.area]||CZ_A.gen, n = czDias(c.abierto);
+    const notas = (c.notas||[]).slice(-2).map(x=>'• '+czDD(x.d)+': '+x.x);
+    return ['Hola '+A.quien+', ¿me apoyas con este caso?','',
+      (CZ_T[c.tipo]||CZ_T.otro)+(c.ticket?' #'+c.ticket:''),
+      'Sucursal: '+it.nombre+(it.gerente?' ('+it.gerente+')':''),
+      'Cliente: '+c.cliente,
+      c.monto?'Monto: '+fmtMoney(c.monto):null,
+      'Abierto: '+czDD(c.abierto)+' ('+(n===0?'hoy':n+' día'+(n===1?'':'s'))+')',
+      'Por qué está atorado: '+c.motivo,
+      notas.length?'Últimas notas:\n'+notas.join('\n'):null,'','Gracias.'].filter(x=>x!==null).join('\n');
+  }
+  function czEnviar(it, a){
+    const msg = a==='chat' ? czMsgChat(it) : czMsgDetalle(it);
+    const A = CZ_A[it.c.area]||CZ_A.gen, tel = a==='chat' ? '' : String(czCont()[A.k]||'').replace(/\D/g,'');
+    try{ navigator.clipboard && navigator.clipboard.writeText(msg); }catch(e){}
+    const num = tel ? (tel.length===10 ? '52'+tel : tel) : '';
+    window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msg), '_blank');
+    const data = branches[it.suc]; if(!data.casosEsc) data.casosEsc = {};
+    (data.casosEsc[it.c.id] = data.casosEsc[it.c.id]||[]).push({ts:new Date().toISOString(), to:a==='chat'?'chat':A.k});
+    saveBranches(branches);
+    toast(a==='chat' ? 'Mensaje copiado — elige el chat de tickets' : (tel ? 'Abriendo WhatsApp con '+A.quien : 'Sin teléfono de '+A.quien+': elige el contacto (mensaje copiado)'));
+    renderCasosC();
+  }
+  function renderCasosC(){
+    const wrap = $('#casosWrap'); if(!wrap) return;
+    const todos = czLista();
+    if(!Object.keys(branches).length){ wrap.style.display='none'; return; }
+    wrap.style.display = '';
+    const cuenta = {todos:todos.length, mai2:todos.filter(i=>i.c.area==='mai2').length, gen:todos.filter(i=>i.c.area!=='mai2').length, sin:todos.filter(i=>!i.esc.length).length};
+    const L = todos.filter(i=> czFiltro==='todos' || (czFiltro==='sin' ? !i.esc.length : (czFiltro==='mai2' ? i.c.area==='mai2' : i.c.area!=='mai2')));
+    const monto = todos.reduce((t,i)=>t+(i.c.monto||0),0);
+    const cont = czCont();
+    const card = it=>{
+      const c = it.c, n = czDias(c.abierto), A = CZ_A[c.area]||CZ_A.gen, cls = n>=7?'w7':n>=3?'w3':'';
+      const ult = it.esc.length ? it.esc[it.esc.length-1] : null;
+      const movDias = czDias(c.actualizado||c.creado);
+      const escTxt = it.esc.length ? 'Escalado: '+it.esc.map(e=>({chat:'chat',caty:'Caty',abel:'Abel'}[e.to]||e.to)+' '+czEdad(czDias(e.ts))).join(' · ') : 'Sin escalar';
+      const sinMov = ult && movDias>=2 && czDias(ult.ts)>=1;
+      const notas = (c.notas||[]).slice(-2).map(x=>'<div class="cz-nt">📝 '+czDD(x.d)+' · '+escapeHTML(x.x)+'</div>').join('');
+      return `<div class="cz-it ${cls}"><div class="cz-top"><span>${CZ_T[c.tipo]||CZ_T.otro}${c.ticket?' · #'+escapeHTML(c.ticket):''} · ${escapeHTML(it.nombre)}</span><span class="cz-days">${n===0?'hoy':n+' d'}</span></div>
+        <div class="cz-nm"><b>${escapeHTML(c.cliente)}</b>${c.monto?' · '+fmtMoney(c.monto):''}</div>
+        <div class="cz-who">${A.lbl} · ${A.quien}${it.gerente?' · gerente: '+escapeHTML(it.gerente):''}</div>
+        <div class="cz-tx">${escapeHTML(c.motivo)}</div>${notas}
+        <div class="cz-esc ${sinMov||!it.esc.length?'warn':''}">${escTxt}${sinMov?' · el gerente no lo ha movido hace '+movDias+' d':''}</div>
+        <div class="cz-act">${c.ticket?`<button class="cz-btn chat" data-cz="chat" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">📣 Pedir en el chat</button>`:''}<button class="cz-btn pri" data-cz="det" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">📨 Mandar a ${A.quien}</button></div></div>`;
+    };
+    const fil = [['todos','Todos'],['mai2','MAI 2'],['gen','General'],['sin','Sin escalar']].map(([k,l])=>`<button class="cz-btn ${czFiltro===k?'on':''}" data-czf="${k}">${l} · ${cuenta[k]}</button>`).join('');
+    wrap.innerHTML = `<div class="cz-hd"><div class="sol-title" data-cz-tog="1">🧭 Seguimientos — créditos atorados${todos.length?`<span class="sol-n">${todos.length} · ${fmtMoney(monto)}</span>`:''} ${czOpen?'▴':'▾'}</div>`
+      + (czOpen && todos.length ? `<button class="cz-btn" data-cz-xls="1">📊 Excel</button>` : '') + (czOpen ? `<button class="cz-btn" data-cz-cfg="1">⚙ Teléfonos</button>` : '') + `</div>`
+      + (czOpen ? (czCfgOpen ? `<div class="cz-cfg"><input id="czCaty" inputmode="tel" placeholder="Teléfono de Caty (10 dígitos)" value="${escapeHTML(cont.caty||'')}"><input id="czAbel" inputmode="tel" placeholder="Teléfono de Abel (10 dígitos)" value="${escapeHTML(cont.abel||'')}"></div>` : '')
+        + (todos.length ? `<div class="cz-filters">${fil}</div>` + (L.length ? L.map(card).join('') : '<div class="sol-empty">Nada en este filtro ✓</div>') : '<div class="sol-empty">Sin casos atorados ✓</div>') : '');
+  }
+  async function exportarCasos(){
+    const L = czLista(); if(!L.length){ toast('No hay casos abiertos'); return; }
+    try{ await loadXlsx(); }catch(err){ toast(err.message); return; }
+    const kf = m => m>=1000 ? Math.round(m/1000)+'K' : String(m||0);
+    const hdr = ['SUCURSAL','# TICKET','FECHA DE APERTURA','NOMBRE DEL CLIENTE','IMPACTO','INVOLUCRADOS','APLICATIVO','COMENTARIOS','DÍAS ABIERTO'];
+    const rows = L.map(it=>{
+      const c = it.c, A = CZ_A[c.area]||CZ_A.gen;
+      const imp = (c.monto ? 'CRÉDITO DE '+kf(c.monto)+' ' : 'CASO ') + ({ticket:'DETENIDO', excep:'EN ESPERA DE VOBO / EXCEPCIÓN', recon:'RECHAZADO, EN RECONSIDERACIÓN', otro:'DETENIDO'}[c.tipo]||'DETENIDO');
+      const com = [c.motivo].concat((c.notas||[]).map(x=>czDD(x.d)+': '+x.x)).join(' | ');
+      const f = c.abierto ? new Date(c.abierto+'T12:00:00') : '';
+      return [it.nombre, c.ticket||'', f, (c.cliente||'').toUpperCase(), imp, A.quien.toUpperCase(), A.lbl.toUpperCase(), com.toUpperCase(), czDias(c.abierto)];
+    });
+    const ws = XLSX.utils.aoa_to_sheet([hdr].concat(rows), {cellDates:true});
+    ws['!cols'] = [{wch:14},{wch:10},{wch:12},{wch:26},{wch:34},{wch:14},{wch:12},{wch:60},{wch:10}];
+    rows.forEach((r,i)=>{ const a = XLSX.utils.encode_cell({r:i+1,c:2}); if(ws[a] && r[2]){ ws[a].t='d'; ws[a].z='dd-mmm'; } });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Seguimientos');
+    XLSX.writeFile(wb, 'Seguimientos_'+todayStr()+'.xlsx');
+    toast('Excel listo · '+rows.length+' caso(s)');
+  }
+  document.addEventListener('click', ev=>{
+    const w = ev.target.closest('#casosWrap'); if(!w) return;
+    const t = ev.target.closest('button, [data-cz-tog]'); if(!t) return;
+    if(t.dataset.czTog){ czOpen = !czOpen; renderCasosC(); return; }
+    if(t.dataset.czCfg){ czCfgOpen = !czCfgOpen; renderCasosC(); return; }
+    if(t.dataset.czXls){ exportarCasos(); return; }
+    if(t.dataset.czf){ czFiltro = t.dataset.czf; renderCasosC(); return; }
+    if(t.dataset.cz){
+      const it = czLista().find(i=>i.suc===t.dataset.suc && i.c.id===t.dataset.id); if(it) czEnviar(it, t.dataset.cz); return;
+    }
+  });
+  document.addEventListener('change', ev=>{
+    if(ev.target.id==='czCaty'||ev.target.id==='czAbel'){ lsSet(CZ_KEY, JSON.stringify({caty:($('#czCaty')||{}).value||'', abel:($('#czAbel')||{}).value||''})); toast('Teléfonos guardados'); }
+  });
+
   function renderLastUpdated(){
     const wrap = $('#lastUpdatedWrap');
     const list = $('#lastUpdatedList');
@@ -3196,7 +3324,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(n){
       renderTotalGeneral();
       renderLastUpdated();
-      renderSolicitudes();
+      renderSolicitudes(); renderCasosC();
       renderDirectorDatesBanner();
       renderDayChips();
       renderCubetaGrid();
@@ -3204,7 +3332,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       renderBranches();
     } else {
       $('#lastUpdatedWrap').style.display = 'none';
-      $('#solicitudesWrap').style.display = 'none';
+      $('#solicitudesWrap').style.display = 'none'; $('#casosWrap').style.display = 'none';
       $('#directorDatesBanner').style.display = 'none';
     }
     // Caja de carga: grande solo la primera vez (mientras no hay nada cargado);
@@ -3239,7 +3367,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.41.0';
+  const APP_VERSION = 'v2.42.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
