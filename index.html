@@ -894,7 +894,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.40.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.41.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -925,10 +925,24 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
 
   // Mismas 5 métricas que la Agenda del Gerente (si ahí se agrega/quita una métrica,
   // hay que reflejarlo aquí también — son archivos separados, no comparten código).
+  // Cuentas en 7 días (antes «riesgo de brinco»): universo, compromiso del día y real del día; cada uno con # de cuentas y monto.
+  const C7 = [['c7t','Cuentas en 7 días','⏰'],['c7c','Compromiso del día','🎯'],['c7r','Real del día','✅']];
+  const nfmt = v => (v==null ? '—' : String(v));
+  // Renglones de «Cuentas en 7 días» (universo, compromiso, real). Real lleva % vs compromiso (en cuentas).
+  function c7Rows(src, cardMode){
+    const t = src.c7t||{}, c = src.c7c||{}, r = src.c7r||{};
+    const pct = pctOf(r.n, c.n), gc = gapClass(r.n, c.n);
+    const falN = c.n>0 ? Math.max(0,(c.n||0)-(r.n||0)) : 0, falM = c.m>0 ? Math.max(0,(c.m||0)-(r.m||0)) : 0;
+    const row = (icon,label,o,extra) => cardMode
+      ? `<div class="mm-row"><span class="mm-label">${icon} ${label}</span><span class="mm-val">${nfmt(o.n)} · ${fmtMoney(o.m||0)}</span><span class="mm-chip ${extra?gc:''}">${extra?(pct===null?'—':pct+'%'):' '}</span></div>`
+      : `<div class="tg-sec-row"><span class="tg-sec-label">${icon} ${label}</span><span class="tg-sec-right"><span class="tg-sec-val">${nfmt(o.n)} · ${fmtMoney(o.m||0)}</span>${extra?`<span class="tg-sec-chip ${gc}">${pct===null?'—':pct+'%'}</span>`:''}</span></div>`;
+    let h = row('⏰','Cuentas en 7 días',t) + row('🎯','Compromiso del día',c) + row('✅','Real del día',r,true);
+    if(falN||falM) h += `<div class="${cardMode?'mm-row':'tg-sec-row'}" style="color:#b3261e;font-size:11.5px;font-weight:700">Faltan ${falN} cuenta${falN===1?'':'s'}${c.m>0?' · '+fmtMoney(falM):''} para el compromiso</div>`;
+    return h;
+  }
   const METRICS = [
     {key:'fichas',      label:'Fichas del día',     unit:'count', hasTotal:true, noCompromiso:true},
     {key:'mora17',      label:'Mora 1–7 días',      unit:'count', hasTotal:true, noCompromiso:true},
-    {key:'riesgo',      label:'Riesgo de brinco ($)', unit:'money', hasTotal:false},
     {key:'desembolso',  label:'Desembolso',         unit:'money', hasTotal:false},
     {key:'prospeccion', label:'Approvals',          unit:'count', hasTotal:true, noCompromiso:true},
     {key:'mora8mas',    label:'Mora 8–60 días ($)', unit:'money', hasTotal:false},
@@ -1047,7 +1061,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   const MAN_FIELDS = [
     ['fichas','Fichas del día',['real','total']],
     ['mora17','Mora 1–7 días',['real','total']],
-    ['riesgo','Riesgo de brinco ($)',['real']],
+    ['c7t','⏰ Cuentas en 7 días',['n','m']],
+    ['c7c','🎯 Compromiso 7 días',['n','m']],
+    ['c7r','✅ Real 7 días',['n','m']],
     ['desembolso','Desembolso ($)',['real','compromiso']],
     ['prospeccion','Approvals',['real','total']],
     ['mora8mas','Mora 8–60 días ($)',['real','compromiso']],
@@ -1060,6 +1076,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       if(f==='_metas'){ Object.keys(man._metas||{}).forEach(m=>{ if(man._metas[m]>0) o.metasSemanales[m] = {meta:man._metas[m]}; }); return; }
       const metrics = {};
       MAN_FIELDS.forEach(([k])=>{ const v = man[f][k]; if(!v) return; metrics[k] = {...v}; if(k==='prospeccion') metrics[k].totalMeta = v.total||0; });
+      if(man[f].riesgo && man[f].riesgo.real && !metrics.c7t) metrics.c7t = {n:null, m:man[f].riesgo.real};
       if(Object.keys(metrics).length) o.marcadorDias[f] = {metrics};
     });
     const t = todayStr(); if(Object.keys(o.marcadorDias).length || Object.keys(o.metasSemanales).length){ if(!o.marcadorDias[t]) o.marcadorDias[t] = {metrics:{}}; return o; }
@@ -1170,7 +1187,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         metrics:{
           fichas:{real:(r.fichas&&r.fichas.real)||0, total:(r.fichas&&r.fichas.total)||0},
           mora17:{real:(r.mora17&&r.mora17.real)||0, total:(r.mora17&&r.mora17.total)||0},
-          riesgo:{real:(r.riesgo&&(r.riesgo.monto!=null?r.riesgo.monto:r.riesgo.comp))||0, compromiso:0},
+          c7t:r.c7?{n:r.c7.tn,m:r.c7.tm}:{n:null,m:(r.riesgo&&(r.riesgo.monto!=null?r.riesgo.monto:r.riesgo.comp))||0},
+          c7c:r.c7?{n:r.c7.cn,m:r.c7.cm}:{n:null,m:0},
+          c7r:r.c7?{n:r.c7.rn,m:r.c7.rm}:{n:null,m:0},
           desembolso:{real:(r.desembolso&&r.desembolso.real)||0, compromiso:(r.desembolso&&r.desembolso.comp)||0, realN:(r.desembolso&&r.desembolso.realN)||0, compN:(r.desembolso&&r.desembolso.compN)||0},
           prospeccion:{real:(r.approvals&&r.approvals.real)||0, total:(r.approvals&&r.approvals.total)||0},
           mora8mas:{real:(r.mora860&&r.mora860.real)||0, compromiso:(r.mora860&&r.mora860.comp)||0}
@@ -1476,6 +1495,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const wrap = $('#totalGeneral');
     const today = todayStr();
     let sums = {}; METRICS.forEach(m=> sums[m.key] = {real:0, compromiso:0, total:0, totalMeta:0});
+    const s7 = {c7t:{n:0,m:0}, c7c:{n:0,m:0}, c7r:{n:0,m:0}};
     let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0});
     let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0;
     let aMesaRealG=0, aMesaProyG=0, aMesaRealNG=0, aMesaProyNG=0, rezagG=0;
@@ -1494,6 +1514,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           if(d){ sums[m.key].real += (d.real||0); sums[m.key].compromiso += (d.compromiso||0); sums[m.key].total += (d.total||0); sums[m.key].totalMeta += (m.key==='prospeccion' ? approvalsMetaOf(d) : 0); }
         });
       }
+      if(dia && dia.metrics){ C7.forEach(([k])=>{ const d = dia.metrics[k]; if(d){ s7[k].n += d.n||0; s7[k].m += d.m||0; } }); }
       if(dia && dia.otros){
         OTROS_INDICADORES.forEach(o=>{
           const d = dia.otros[o.key];
@@ -1582,7 +1603,6 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           </span>
         </div>`;
       }
-      if(key==='riesgo'){ return `<div class="tg-sec-row"><span class="tg-sec-label">⚠️ ${label}</span><span class="tg-sec-val">${fmtMoney(d.real)}</span></div>`; }
       const totalStr = m.hasTotal ? ` / ${fmtN(d.total)}` : '';
       return `<div class="tg-sec-row"><span class="tg-sec-label">${label}</span><span class="tg-sec-val">${fmtN(d.real)} / ${fmtN(d.compromiso)}${totalStr}</span></div>`;
     }
@@ -1628,8 +1648,10 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       <div class="tg-secondary">
         ${secRow('fichas','Fichas del día')}
         ${secRow('mora17','Mora 1–7 días')}
-        ${secRow('riesgo','Riesgo de brinco')}
         ${secRow('prospeccion','Approvals')}
+      </div>
+      <div class="tg-secondary" style="margin-top:6px;">
+        ${c7Rows(s7, false)}
       </div>
       <div class="tg-secondary" style="margin-top:6px;">
         ${OTROS_INDICADORES.map(o=>otroRow(o.key, o.icon, o.label)).join('')}
@@ -1702,7 +1724,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   }
   function buildDireccionText(modo){
     const today = todayStr();
-    const A = {fi:{r:0,t:0}, ap:{r:0,t:0}, m8:{r:0,c:0}, rg:{r:0,c:0}, dN:0, dC:0, dR:0, dRN:0, mR:0, mRN:0, mP:0, mPN:0};
+    const A = {fi:{r:0,t:0}, ap:{r:0,t:0}, m8:{r:0,c:0}, c7:{tn:0,tm:0,cn:0,cm:0,rn:0,rm:0}, dN:0, dC:0, dR:0, dRN:0, mR:0, mRN:0, mP:0, mPN:0};
     const F = {en_mesa:{count:0,monto:0}, por_enviar:{count:0,monto:0}, por_firmar:{count:0,monto:0}, rechazado:{count:0,monto:0}};
     let nStale = 0;
     totalesBranches().forEach(data=>{
@@ -1713,7 +1735,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       if(m.fichas){ A.fi.r+=m.fichas.real||0; A.fi.t+=m.fichas.total||0; }
       if(m.prospeccion){ A.ap.r+=m.prospeccion.real||0; A.ap.t+=m.prospeccion.total||0; }
       if(m.mora8mas){ A.m8.r+=m.mora8mas.real||0; A.m8.c+=m.mora8mas.compromiso||0; }
-      if(m.riesgo){ A.rg.r+=m.riesgo.real||0; }
+      if(m.c7t){ A.c7.tn+=m.c7t.n||0; A.c7.tm+=m.c7t.m||0; } if(m.c7c){ A.c7.cn+=m.c7c.n||0; A.c7.cm+=m.c7c.m||0; } if(m.c7r){ A.c7.rn+=m.c7r.n||0; A.c7.rm+=m.c7r.m||0; }
       if(m.desembolso){ A.dN+=m.desembolso.compN||0; A.dC+=m.desembolso.compromiso||0; A.dR+=m.desembolso.real||0; A.dRN+=m.desembolso.realN||0; }
       const am=(data.marcadorDias[dateKey]||{}).aMesa;
       if(am){ A.mR+=am.real||0; A.mRN+=am.realN||0; A.mP+=am.proy||0; A.mPN+=am.proyN||0; }
@@ -1733,6 +1755,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `Approvals ${A.ap.r}/${A.ap.t}${pct1(A.ap.r,A.ap.t,true)}\n`;
     out += `Desembolsos ${x(A.dN, fmtMoney(A.dC))}\n`;
     out += `8-60 \n`;
+    out += `Cuentas 7 días ${x(A.c7.tn, fmtMoney(A.c7.tm))}\n`;
+    out += `Comp. 7 días ${x(A.c7.cn, fmtMoney(A.c7.cm))}\n`;
+    out += `Real 7 días ${x(A.c7.rn, fmtMoney(A.c7.rm))}\n`;
     out += `Firmado ${x(A.dRN, k(A.dR))}\n`;
     out += `Por firmar ${x(F.por_firmar.count, k(F.por_firmar.monto))}\n`;
     out += `MA ${x(F.en_mesa.count, k(F.en_mesa.monto))}\n`;
@@ -1742,7 +1767,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   function buildTeamSummaryText(){
     const today = todayStr();
     const pc = (r,t)=> t ? ` (${Math.round(((r||0)/t)*100)}%)` : '';
-    const T = {des:{r:0,c:0}, fich:{r:0,t:0}, m17:{r:0,t:0}, apr:{r:0,t:0}, m860:{r:0,c:0}, mesa:{r:0,p:0}, semDes:0, semMeta:0};
+    const T = {des:{r:0,c:0}, fich:{r:0,t:0}, m17:{r:0,t:0}, apr:{r:0,t:0}, m860:{r:0,c:0}, mesa:{r:0,p:0}, semDes:0, semMeta:0, c7:{tn:0,tm:0,cn:0,cm:0,rn:0,rm:0}};
     const O = {por_firmar:{count:0,monto:0}, en_mesa:{count:0,monto:0}, por_enviar:{count:0,monto:0}, rechazado:{count:0,monto:0}};
     const lines = []; let nStale = 0;
     Object.keys(branches).sort().forEach(suc=>{
@@ -1757,6 +1782,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       T.m17.r += m7.real||0; T.m17.t += m7.total||0;
       T.apr.r += ap.real||0; T.apr.t += ap.total||0;
       T.m860.r += m8.real||0; T.m860.c += m8.compromiso||0;
+      if(m.c7t){ T.c7.tn+=m.c7t.n||0; T.c7.tm+=m.c7t.m||0; } if(m.c7c){ T.c7.cn+=m.c7c.n||0; T.c7.cm+=m.c7c.m||0; } if(m.c7r){ T.c7.rn+=m.c7r.n||0; T.c7.rm+=m.c7r.m||0; }
       T.mesa.r += am.real||0; T.mesa.p += am.proy||0;
       if(dia && dia.otros) Object.keys(O).forEach(k=>{ const d=dia.otros[k]; if(d){ O[k].count+=d.count||0; O[k].monto+=d.monto||0; } });
       weekDatesUpTo(today).forEach(d=>{ const dd=data.marcadorDias&&data.marcadorDias[d]; if(dd&&dd.metrics&&dd.metrics.desembolso) T.semDes += dd.metrics.desembolso.real||0; });
@@ -1771,6 +1797,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(T.semMeta>0) out += `Meta semanal: ${fmtMoney(T.semDes)}/${fmtMoney(T.semMeta)}${pc(T.semDes,T.semMeta)}\n`;
     out += `Approvals: ${T.apr.r}/${T.apr.t}${pc(T.apr.r,T.apr.t)}\n`;
     out += `Mora 8–60: ${fmtMoney(T.m860.r)}/${fmtMoney(T.m860.c)}\n`;
+    out += `Cuentas en 7 días: ${T.c7.tn} x ${fmtMoney(T.c7.tm)}\n`;
+    out += `Compromiso 7 días: ${T.c7.cn} x ${fmtMoney(T.c7.cm)}\n`;
+    out += `Real 7 días: ${T.c7.rn} x ${fmtMoney(T.c7.rm)}\n`;
     out += `Subió hoy a mesa: ${fmtMoney(T.mesa.r)}/${fmtMoney(T.mesa.p)}${pc(T.mesa.r,T.mesa.p)}\n\n`;
     out += `*Embudo*\n`;
     out += `Pendiente de subir a mesa: ${O.por_enviar.count} — ${fmtMoney(O.por_enviar.monto)}\n`;
@@ -2786,7 +2815,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
 
   function headSummaryHTML(data, dia, stale){
     const m = (dia && dia.metrics) || {};
-    const des = m.desembolso || {}, rg = m.riesgo || {};
+    const des = m.desembolso || {};
     const pd = pctOf(des.real, des.compromiso);
     const chip = (t, cls)=>`<span class="hs-chip ${cls||''}">${t}</span>`;
     let h = '';
@@ -2797,6 +2826,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const m17 = m.mora17 || {};
     h += chip(`📉 Fichas 1–7 ${m17.real||0}/${m17.total||0}`, gapClass(m17.real, m17.total));
     h += chip(`🔎 Approvals ${ap.real||0}/${ap.total||0}`, gapClass(ap.real, ap.total));
+    const c7c = m.c7c||{}, c7r = m.c7r||{};
+    if(c7c.n>0) h += chip(`⏰ 7 días ${c7r.n||0}/${c7c.n}`, gapClass(c7r.n, c7c.n));
     return `<div class="branch-sum">${h}</div>`;
   }
   function renderBranches(){
@@ -2818,7 +2849,6 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           const isMoney = m.unit==='money';
           const fmtN = v => isMoney ? fmtMoney(v) : String(v||0);
           const signedCls = m.signedColor ? ((d.real||0)<0 ? 'sr-good' : ((d.real||0)>0 ? 'sr-bad' : '')) : '';
-          if(m.key==='riesgo'){ return `<div class="mm-row"><span class="mm-label">⚠️ ${m.label}</span><span class="mm-val">${fmtMoney(d.real)}</span><span class="mm-chip"> </span></div>`; }
           if(m.key==='prospeccion'){
             // Approvals: el total capturado es el cover mínimo (2× asesores) — la
             // meta (3×) se deriva del mismo número, sin pedir un segundo registro.
@@ -2852,7 +2882,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
             <span class="mm-val ${signedCls}">${fmtN(d.real)} / ${fmtN(d.compromiso)}${totalStr}</span>
             <span class="mm-chip ${gc}">${pct===null?'—':pct+'%'}</span>
           </div>`;
-        }).join('');
+        }).join('') + c7Rows(dia.metrics, true);
       }
       // Asesores fuera de la meta (vacaciones / baja programada) — así se ve por qué
       // la meta de esa sucursal es menor a lo que su plantilla total sugiere.
@@ -3209,7 +3239,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.40.0';
+  const APP_VERSION = 'v2.41.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
