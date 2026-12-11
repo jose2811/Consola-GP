@@ -912,7 +912,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.42.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.43.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -1773,13 +1773,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `Approvals ${A.ap.r}/${A.ap.t}${pct1(A.ap.r,A.ap.t,true)}\n`;
     out += `Desembolsos ${x(A.dN, fmtMoney(A.dC))}\n`;
     out += `8-60 \n`;
-    out += `Cuentas 7 días ${x(A.c7.tn, fmtMoney(A.c7.tm))}\n`;
-    out += `Comp. 7 días ${x(A.c7.cn, fmtMoney(A.c7.cm))}\n`;
-    out += `Real 7 días ${x(A.c7.rn, fmtMoney(A.c7.rm))}\n`;
     out += `Firmado ${x(A.dRN, k(A.dR))}\n`;
     out += `Por firmar ${x(F.por_firmar.count, k(F.por_firmar.monto))}\n`;
     out += `MA ${x(F.en_mesa.count, k(F.en_mesa.monto))}\n`;
-    out += `Por enviar a MA ${x(F.por_enviar.count, k(F.por_enviar.monto))}`;
+    out += `Por enviar a MA ${x(F.por_enviar.count, k(F.por_enviar.monto))}\n`;
+    out += `En 7 días: ${x(A.c7.rn, fmtMoney(A.c7.rm))} / ${x(A.c7.tn, fmtMoney(A.c7.tm))}`;   // real obtenido / cuentas que teníamos en 7 días
     return out;
   }
   function buildTeamSummaryText(){
@@ -3367,7 +3365,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.42.0';
+  const APP_VERSION = 'v2.43.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
