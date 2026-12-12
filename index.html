@@ -916,7 +916,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.45.1 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.45.2 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -2991,7 +2991,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     h += chip(`📉 Fichas 1–7 ${m17.real||0}/${m17.total||0}`, gapClass(m17.real, m17.total));
     h += chip(`🔎 Approvals ${ap.real||0}/${ap.total||0}`, gapClass(ap.real, ap.total));
     const c7c = m.c7c||{}, c7r = m.c7r||{};
-    if(c7c.n>0) h += chip(`⏰ 7 días ${c7r.n||0}/${c7c.n}`, gapClass(c7r.n, c7c.n));
+    if(c7c.m>0){ const p7 = pctOf(c7r.m, c7c.m); h += chip(`⏰ 7 días ${fmtMoney(c7r.m||0)} / ${fmtMoney(c7c.m)}${p7===null?'':' · '+p7+'%'}`, gapClass(c7r.m, c7c.m)); }
+    else if(c7c.n>0) h += chip(`⏰ 7 días ${c7r.n||0}/${c7c.n}`, gapClass(c7r.n, c7c.n));
     return `<div class="branch-sum">${h}</div>`;
   }
   function renderBranches(){
@@ -3404,7 +3405,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.45.1';
+  const APP_VERSION = 'v2.45.2';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
