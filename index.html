@@ -149,6 +149,36 @@
   .cubeta-detail{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden;}
   .cubeta-detail-head{color:#fff;font-weight:700;font-size:12.5px;padding:9px 12px;}
 
+  .foco-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;}
+  .foco-btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;}
+  .foco-btn.on{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .foco-btn.vista{border-radius:8px;}
+  .foco-sp{flex:1;}
+  .foco-stage{flex:1 1 150px;text-align:left;border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;}
+  .foco-stage b{font-family:'IBM Plex Mono',monospace;font-size:15px;}
+  .foco-stage small{font-size:11px;font-weight:600;opacity:.8;}
+  .foco-stage .fw{color:var(--danger);font-weight:800;}
+  .foco-stage.on .fw{color:#ffb4ae;}
+  .foco-mxw{overflow-x:auto;margin:4px 0 6px;}
+  table.foco-mx{border-collapse:separate;border-spacing:4px;width:100%;min-width:0;table-layout:fixed;}
+  table.foco-mx th{font-size:10px;font-weight:700;color:var(--muted);text-align:center;padding:2px;}
+  table.foco-mx th.fl, table.foco-mx td.fl{text-align:left;font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;width:22%;}
+  table.foco-mx td.mx{text-align:center;border-radius:8px;padding:7px 1px;background:var(--neutral-soft);cursor:pointer;font-size:12px;line-height:1.25;}
+  table.foco-mx td.mx .mxn{display:block;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:15px;}
+  table.foco-mx td.mx .mxm{display:block;font-size:10.5px;color:var(--muted);}
+  table.foco-mx td.mx .mxz{color:var(--muted);}
+  table.foco-mx td.mx.sev1{background:var(--warn-soft);box-shadow:inset 0 0 0 1px var(--warn);}
+  table.foco-mx td.mx.sev2{background:var(--danger-soft);box-shadow:inset 0 0 0 1px var(--danger);}
+  table.foco-mx td.mx.sev2 .mxn{color:var(--danger);}
+  table.foco-mx td.mx.sel{outline:2px solid var(--ink);outline-offset:1px;}
+  table.foco-mx tr.tot td{font-weight:700;}
+  .foco-leg{font-size:11px;color:var(--muted);margin:0 2px 8px;}
+  .foco-flags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0;}
+  .foco-flag{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--neutral-soft);color:var(--ink);}
+  .foco-flag.r{background:var(--danger-soft);color:var(--danger);}
+  .foco-flag.a{background:var(--warn-soft);color:var(--warn);}
+  details.etapa-old{margin:10px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;}
+  details.etapa-old>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);}
   .day-chips{display:flex;gap:6px;margin-bottom:8px;}
   .day-chip{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;cursor:pointer;}
   .day-chip:hover{border-color:var(--m4);}
@@ -863,15 +893,18 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   <input type="file" id="fileInput" accept="application/json,.json" multiple>
 
   <div id="dashboardWrap" style="display:none;">
+    <div class="section-title">🎯 Foco del día</div>
+    <div id="focoWrap"></div>
     <div class="section-title">Desembolsos por día — semana actual, todas las sucursales</div>
     <div class="day-chips" id="dayChips"></div>
     <div class="cubeta-detail" id="dayDetail" style="display:none;"></div>
     <div class="section-title">Por cubeta — todas las sucursales</div>
     <div class="cubeta-grid" id="cubetaGrid"></div>
     <div class="cubeta-detail" id="cubetaDetail" style="display:none;"></div>
-    <div class="section-title">Etapa crítica — todas las sucursales</div>
+    <div class="section-title">Proyectado de la semana</div>
     <div id="proyTile"></div>
     <div class="cubeta-detail" id="proyDetail" style="display:none;"></div>
+    <details class="etapa-old"><summary>Etapa crítica — vista anterior (tarjetas)</summary>
     <div id="subioTile"></div>
     <div class="cubeta-detail" id="subioDetail" style="display:none;"></div>
     <div id="promesaTile"></div>
@@ -884,6 +917,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div class="cubeta-detail" id="pdesDetail" style="display:none;"></div>
     <div id="desTile"></div>
     <div class="cubeta-detail" id="desDetail" style="display:none;"></div>
+    </details>
     <div class="section-title">Sucursales cargadas</div>
     <div id="branchesWrap"></div>
   </div>
@@ -1113,6 +1147,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   function loadBranches(){ try{ return JSON.parse(lsGet(BRANCHES_KEY)||'{}'); }catch(e){ return {}; } }
   function saveBranches(b){ lsSet(BRANCHES_KEY, JSON.stringify(b)); touchLastModified(); }
   let branches = loadBranches();
+  // Foco: oficina seleccionada (null = todas). Filtra el dashboard (día, cubetas, etapas, detalle), no los totales de dirección.
+  let selOf = null, selVista = 'hoy', selEtapa = null, selDia = null, focoVerTodas = false;
+  const bEntries = ()=>Object.entries(branches).filter(([k])=>!selOf||k===selOf);
+  const bValues = ()=>bEntries().map(([,d])=>d);
+  const tBr = ()=>{ const t=totalesBranches(); return selOf ? t.filter(d=>d===branches[selOf]) : t; };
 
   // ================= Buzón compartido (Agenda del Gerente -> Consola GP) =================
   // Buzón = una hoja de Google (Apps Script) en la cuenta personal de José — nada de
@@ -2027,7 +2066,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const wrap = $('#cubetaGrid');
     wrap.innerHTML = UNIVERSOS.map(u=>{
       let count = 0, monto = 0;
-      Object.values(branches).forEach(data=>{
+      bValues().forEach(data=>{
         (data.crecimiento||[]).forEach(e=>{
           if(e.tipo===u.key && !isCrecDone(e)){ count++; monto += (e.monto||0); }
         });
@@ -2054,7 +2093,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(!openCubetaKey){ wrap.style.display='none'; wrap.innerHTML=''; return; }
     const u = UNIVERSOS.find(x=>x.key===openCubetaKey);
     let items = [];
-    Object.entries(branches).forEach(([sucursal,data])=>{
+    bEntries().forEach(([sucursal,data])=>{
       (data.crecimiento||[]).forEach(e=>{
         if(e.tipo===openCubetaKey && !isCrecDone(e)) items.push({...e, sucursal});
       });
@@ -2098,7 +2137,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const dates = weekDatesUpTo(today);
     const dailyHTML = dates.map(d=>{
       let total = 0;
-      totalesBranches().forEach(data=>{
+      tBr().forEach(data=>{
         const dia = data.marcadorDias && data.marcadorDias[d];
         if(dia && dia.metrics && dia.metrics.desembolso) total += (dia.metrics.desembolso.real||0);
       });
@@ -2113,7 +2152,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     // para ver el desglose por oficina — nomás que suma todos los días, no uno solo.
     let weekTotal = 0;
     dates.forEach(d=>{
-      totalesBranches().forEach(data=>{
+      tBr().forEach(data=>{
         const dia = data.marcadorDias && data.marcadorDias[d];
         if(dia && dia.metrics && dia.metrics.desembolso) weekTotal += (dia.metrics.desembolso.real||0);
       });
@@ -2140,7 +2179,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const isWeek = openDay === '__week__';
     const dates = isWeek ? weekDatesUpTo(todayStr()) : [openDay];
     let rows = [];
-    Object.entries(branches).forEach(([sucursal,data])=>{
+    bEntries().forEach(([sucursal,data])=>{
       let monto = 0;
       dates.forEach(d=>{
         const dia = data.marcadorDias && data.marcadorDias[d];
@@ -2173,7 +2212,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   function renderProyTile(){
     const wrap = $('#proyTile'), det = $('#proyDetail'); if(!wrap) return;
     const mon = mondayOf(todayStr()), rows = [];
-    Object.entries(branches).forEach(([k,data])=>{ const p = data.proyeccion; if(p && p.lunes===mon && p.desembolso) rows.push({suc:data.sucursal||k, p}); });
+    bEntries().forEach(([k,data])=>{ const p = data.proyeccion; if(p && p.lunes===mon && p.desembolso) rows.push({suc:data.sucursal||k, p}); });
     if(!rows.length){ wrap.innerHTML = ''; det.style.display = 'none'; return; }
     const S = f => rows.reduce((t,r)=>t+(f(r.p)||0),0);
     const n = S(p=>p.desembolso.n), m = S(p=>p.desembolso.monto), orig = S(p=>p.original?p.original.dM:p.desembolso.monto), todasFijas = rows.every(r=>r.p.original);
@@ -2195,7 +2234,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const wrap = $('#'+cfg.tileId);
     let count = 0, monto = 0, nF = 0, mF = 0, nA = 0, mA = 0;
     const todayT = todayStr();
-    Object.values(branches).forEach(data=>{
+    bValues().forEach(data=>{
       (data.crecimiento||[]).forEach(e=>{
         const apl = esAplazadoHoy(e, todayT) && !e.enDate;
         if(cfg.custom==='des'){
@@ -2273,9 +2312,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     }
     return h;
   }
-  function wireNotas(wrap, cfg){
+  function wireNotas(wrap, cfg, rr){ const redo = ()=>{ (rr||renderStageDetail)(cfg); };
     wrap.querySelectorAll('[data-nota-add]').forEach(b=>b.addEventListener('click', ()=>{
-      const k = b.dataset.notaAdd; notaAbierta = notaAbierta===k ? null : k; renderStageDetail(cfg);
+      const k = b.dataset.notaAdd; notaAbierta = notaAbierta===k ? null : k; redo();
     }));
     wrap.querySelectorAll('[data-nota-chip]').forEach(b=>b.addEventListener('click', ()=>{
       const inp = b.closest('.cdi-edit').querySelector('[data-nota-input]');
@@ -2288,7 +2327,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       const data = branches[suc]; if(!data) return;
       data.notasGP = data.notasGP || {};
       (data.notasGP[id] = data.notasGP[id] || []).push({x:txt, d:todayStr(), t:nowHMc()});
-      saveBranches(branches); notaAbierta = null; renderStageDetail(cfg); toast('Nota guardada');
+      saveBranches(branches); notaAbierta = null; redo(); toast('Nota guardada');
     }));
   }
   // ---- Copiar la lista de una etapa para preguntar a los gerentes por WhatsApp ----
@@ -2324,14 +2363,15 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   }
   function renderStageDetail(cfg){
     const wrap = $('#'+cfg.detailId);
-    if(!openStage[cfg.status]){ wrap.style.display='none'; wrap.innerHTML=''; return; }
+    if(!openStage[cfg.openKey||cfg.status]){ wrap.style.display='none'; wrap.innerHTML=''; return; }
     const today = todayStr();
     let items = [], aplaz = [];
-    Object.entries(branches).forEach(([sucursal,data])=>{
+    bEntries().forEach(([sucursal,data])=>{
       (data.crecimiento||[]).forEach(e=>{
         const apl = esAplazadoHoy(e, today) && !e.enDate;
         if(cfg.custom==='des'){ if(e.status==='desembolsado' && e.statusDate===today) items.push({...e, sucursal}); }
         else if(cfg.custom==='pd'){ if(e.porDesembolsar && !isCrecDone(e)) items.push({...e, sucursal}); }
+        else if(cfg.custom==='rej'){ if(e.status==='rechazado' && (e.statusDate||'')>=mondayOf(today)) items.push({...e, sucursal}); }
         else if(cfg.custom){ const g = subioGrupo(e, today); if(g && !(g==='falta' && apl)) items.push({...e, sucursal, _g:g}); }
         else if(e.status===cfg.status){ if(cfg.status==='promesa_mesa' && apl) aplaz.push({...e, sucursal}); else items.push({...e, sucursal}); }
       });
@@ -2345,14 +2385,14 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const contador = pide.length ? ` · 💬 ${conCom} de ${pide.length} con comentario hoy` : '';
     wrap.style.display = '';
     wrap.innerHTML = `
-      <div class="cubeta-detail-head" style="background:${cfg.color}">${cfg.icon} ${cfg.label} — ${items.length} cuenta(s)${(cfg.custom==='des'||cfg.custom==='pd')?' · '+fmtMoney(items.reduce((t,e)=>t+(e.monto||0),0)):''}, todas las sucursales${contador}</div>
+      <div class="cubeta-detail-head" style="background:${cfg.color}">${cfg.icon} ${cfg.label} — ${items.length} cuenta(s)${(cfg.custom==='des'||cfg.custom==='pd')?' · '+fmtMoney(items.reduce((t,e)=>t+(e.monto||0),0)):''}, ${selOf?escapeHTML(selOf):'todas las sucursales'}${contador}</div>
       ${items.length && cfg.custom!=='des' ? `<div class="cdi-copybar"><button type="button" class="cdi-addbtn" data-copy-suc="">📋 Copiar para preguntar — región</button>${[...new Set(items.map(e=>e.sucursal))].sort().map(su=>`<button type="button" class="cdi-addbtn" data-copy-suc="${escapeHTML(su)}">📋 ${escapeHTML(su)}</button>`).join('')}</div>` : ''}
       <div class="cubeta-detail-body">
         ${items.length ? items.map(e=>{
           const u = UNIVERSOS.find(x=>x.key===e.tipo);
           const days = crecDaysOpen(e, today);
           const stale = isCrecStale(e, today);
-          const tail = cfg.custom==='pd' ? (STATUS_LABELS[e.status]||e.status) : cfg.custom==='des' ? (e.montoSol&&e.montoSol!==e.monto?'solicitado '+fmtMoney(e.montoSol)+' · autorizado '+fmtMoney(e.monto):'desembolsado hoy') : null;
+          const tail = cfg.custom==='rej' ? ('rechazado'+(e.motivo?': '+e.motivo:'')) : cfg.custom==='pd' ? (STATUS_LABELS[e.status]||e.status) : cfg.custom==='des' ? (e.montoSol&&e.montoSol!==e.monto?'solicitado '+fmtMoney(e.montoSol)+' · autorizado '+fmtMoney(e.monto):'desembolsado hoy') : null;
           return `
           <div class="cubeta-detail-item">
             <span class="cdi-branch">${escapeHTML(e.sucursal)} · ${u?u.label:e.tipo}</span>
@@ -2362,10 +2402,157 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         }).join('') : `<div class="alert-empty">Nada en esta etapa por ahora.</div>`}
         ${aplaz.length ? `<div class="cubeta-detail-item" style="opacity:.75"><b>⏸ Aplazados hoy — no cuentan en lo que sube (${aplaz.length})</b>${aplaz.map(e=>{ const x=(e.difs||[]).find(y=>y.d===today)||{}; return `<span class="cdi-prev">${escapeHTML(e.sucursal)} · ${escapeHTML(e.name)} — ${e.monto?fmtMoney(e.monto):'sin monto'}${x.motivo?' — '+escapeHTML(x.motivo):''}</span>`; }).join('')}</div>` : ''}
       </div>`;
-    wireNotas(wrap, cfg);
+    wireNotas(wrap, cfg, cfg.rr);
     wrap.querySelectorAll('[data-copy-suc]').forEach(b=>b.addEventListener('click', ()=>{
       copiarPregunta(buildPreguntaText(cfg, items, b.dataset.copySuc||''));
     }));
+  }
+
+  // ================= Foco del día: botones de oficina y etapa, matriz oficina × etapa, lista para cuestionar =================
+  const FOCO_ET = [
+    {k:'pd', icon:'💰', label:'Por desembolsar', short:'💰 Por desemb.', status:'por_desembolsar', custom:'pd', color:'#0F766E', test:(e)=>!!e.porDesembolsar && !isCrecDone(e)},
+    {k:'pf', icon:'✍️', label:'Por firmar',      short:'✍️ Por firmar',  status:'por_firmar', color:'#1F6F5C', test:(e)=>e.status==='por_firmar'},
+    {k:'pe', icon:'📤', label:'Por enviar',      short:'📤 Por enviar',  status:'promesa_mesa', color:'#C2691E', test:(e,t)=>e.status==='promesa_mesa' && !(esAplazadoHoy(e,t) && !e.enDate)},
+    {k:'em', icon:'🏦', label:'En mesa',         short:'🏦 En mesa',     status:'analisis', color:'#B8860B', test:(e)=>e.status==='analisis'},
+    {k:'re', icon:'⛔', label:'Rechazados de la semana', short:'⛔ Rechaz.', status:'rechazado', custom:'rej', color:'#B42318', test:(e,t)=>e.status==='rechazado' && (e.statusDate||'')>=mondayOf(t)}
+  ];
+  const kf = v => '$'+((v||0)>=1000 ? Math.round(v/1000)+'k' : Math.round(v||0));
+  const sinComHoy = (e,t)=> pideComentario(e,{status:e.status}) && !comentariosCuenta(e,t).hoy.length;
+  const futuraMesa = (e,t)=> !!(e.mesaPlan && e.mesaPlan>t);
+  // 2 = rojo (falta comentario o debía subir hoy y no subió), 1 = ámbar (días sin movimiento), 0 = normal
+  function focoSev(e,t,k){
+    if(k==='pd'||k==='re') return (k==='pd' && isCrecStale(e,t)) ? 1 : 0;
+    if(futuraMesa(e,t)) return 0;
+    if(e.status==='promesa_mesa' && e.compMesaHoy && !e.enDate && !esAplazadoHoy(e,t)) return 2;
+    if(sinComHoy(e,t)) return 2;
+    return isCrecStale(e,t) ? 1 : 0;
+  }
+  function focoItems(data, suc, et, t){
+    return (data.crecimiento||[]).filter(e=>et.test(e,t)).map(e=>({...e, sucursal:suc}));
+  }
+  function focoPreguntas(t){
+    const out = [];
+    bEntries().forEach(([suc,data])=>(data.crecimiento||[]).forEach(e0=>{
+      if(isCrecDone(e0)) return;
+      const e = {...e0, sucursal:suc}, fl = []; let sc = 0;
+      const apl = esAplazadoHoy(e,t) && !e.enDate;
+      if(futuraMesa(e,t)) return;
+      if(e.status==='promesa_mesa' && !e.enDate && !apl){
+        if(e.compMesaHoy){ fl.push(['r','🚫 debía subir hoy y no ha subido']); sc += 4; }
+        else if(e.mesaPlan && e.mesaPlan<t){ fl.push(['r','📅 fecha de subida vencida ('+fmtDate(e.mesaPlan)+')']); sc += 3; }
+      }
+      let hit = false;
+      if(sinComHoy(e,t)){ hit = true; sc += (e.status==='por_firmar'?3:2); }
+      if(isCrecStale(e,t)){ const d = crecStaleDays(e,t); fl.push(['a','⏳ '+d+' día'+(d>1?'s':'')+' sin movimiento']); sc += 1+Math.min(d,5); }
+      if(fl.length||hit) out.push({e, fl, sc});
+    }));
+    out.sort((a,b)=>b.sc-a.sc || (b.e.monto||0)-(a.e.monto||0));
+    return out;
+  }
+  const ETAPA_TXT = {promesa_mesa:'📤 Por enviar', analisis:'🏦 En mesa', por_firmar:'✍️ Por firmar'};
+  function focoDias(t){
+    const dias = []; const d = new Date(t+'T12:00:00');
+    for(let i=0;i<7;i++){ d.setDate(d.getDate()+1); if(d.getDay()===0) break; dias.push(toDateStr(d)); }
+    return dias;
+  }
+  const focoDiaLbl = iso => { const d = new Date(iso+'T12:00:00'); return DOWC[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); };
+  let focoWired = false;
+  function renderFoco(){
+    const wrap = $('#focoWrap'); if(!wrap) return;
+    const t = todayStr();
+    const ents = Object.entries(branches).sort((a,b)=>(a[1].sucursal||a[0]).localeCompare(b[1].sucursal||b[0]));
+    if(selOf && !branches[selOf]) selOf = null;
+    const lbl = ([k,d])=>escapeHTML(d.sucursal||k);
+    // fila 1: oficinas + vista
+    let h = '<div class="foco-row">'
+      + `<button type="button" class="foco-btn ${!selOf?'on':''}" data-foof="">Todas</button>`
+      + ents.map(([k,d])=>`<button type="button" class="foco-btn ${selOf===k?'on':''}" data-foof="${escapeHTML(k)}">${lbl([k,d])}</button>`).join('')
+      + '</div>';
+    h = `<div class="foco-row"><button type="button" class="foco-btn vista ${selVista==='hoy'?'on':''}" data-fovista="hoy">Hoy</button><button type="button" class="foco-btn vista ${selVista==='desp'?'on':''}" data-fovista="desp">Después</button></div>` + h;
+    if(selVista==='hoy'){
+      // fila 2: botones de etapa (con números) para la selección
+      h += '<div class="foco-row">' + FOCO_ET.map(et=>{
+        let n=0, m=0, falta=0;
+        bEntries().forEach(([suc,data])=>focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); if(et.k==='pf'||et.k==='pe'){ if(!futuraMesa(e,t) && sinComHoy(e,t)) falta++; } }));
+        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${falta?`<small class="fw">⚠ ${falta} sin comentario</small>`:'<small>&nbsp;</small>'}</button>`;
+      }).join('') + '</div>';
+      // matriz oficina × etapa (siempre todas las oficinas, para comparar)
+      const tot = FOCO_ET.map(()=>({n:0,m:0,s:0}));
+      h += '<div class="foco-mxw"><table class="foco-mx"><tr><th class="fl"></th>' + FOCO_ET.map(et=>`<th>${et.short}</th>`).join('') + '</tr>';
+      ents.forEach(([suc,data])=>{
+        h += `<tr><td class="fl">${lbl([suc,data])}</td>` + FOCO_ET.map((et,i)=>{
+          const its = focoItems(data,suc,et,t); let s = 0, m = 0;
+          its.forEach(e=>{ s = Math.max(s, focoSev(e,t,et.k)); m += (e.monto||0); });
+          tot[i].n += its.length; tot[i].m += m; tot[i].s = Math.max(tot[i].s, s);
+          const sel = selOf===suc && selEtapa===et.k;
+          return `<td class="mx sev${s}${sel?' sel':''}" data-fo="${escapeHTML(suc)}" data-fk="${et.k}">${its.length?`<span class="mxn">${its.length}</span><span class="mxm">× ${kf(m)}</span>`:'<span class="mxz">–</span>'}</td>`;
+        }).join('') + '</tr>';
+      });
+      h += '<tr class="tot"><td class="fl">Región</td>' + FOCO_ET.map((et,i)=>`<td class="mx sev${tot[i].s}${(!selOf&&selEtapa===et.k)?' sel':''}" data-fo="" data-fk="${et.k}">${tot[i].n?`<span class="mxn">${tot[i].n}</span><span class="mxm">× ${kf(tot[i].m)}</span>`:'<span class="mxz">–</span>'}</td>`).join('') + '</tr></table></div>';
+      h += '<div class="foco-leg">🔴 falta comentario de hoy o debía subir y no subió · 🟡 días sin movimiento · toca una celda para ver las cuentas</div>';
+    } else {
+      // Después: cuentas con fecha de subida a mesa posterior a hoy, por día
+      const dias = focoDias(t), lastDay = dias.length ? dias[dias.length-1] : t;
+      const bucket = e => e.mesaPlan<=lastDay ? e.mesaPlan : 'sig';
+      const cols = dias.concat(['sig']);
+      const get = (data,suc)=>(data.crecimiento||[]).filter(e=>e.status==='promesa_mesa' && !e.enDate && futuraMesa(e,t)).map(e=>({...e,sucursal:suc}));
+      const tot = {}; cols.forEach(c=>tot[c]={n:0,m:0});
+      h += '<div class="foco-leg" style="margin-top:2px">Cuentas que ya traen fecha para subir a mesa después de hoy (aplazadas o programadas).</div>';
+      h += '<div class="foco-mxw"><table class="foco-mx"><tr><th class="fl"></th>' + cols.map(c=>`<th>${c==='sig'?'Sem. sig.':focoDiaLbl(c)}</th>`).join('') + '<th>Total</th></tr>';
+      ents.forEach(([suc,data])=>{
+        const its = get(data,suc); let n=0, m=0;
+        h += `<tr><td class="fl">${lbl([suc,data])}</td>` + cols.map(c=>{
+          const x = its.filter(e=>bucket(e)===c), mm = x.reduce((a,e)=>a+(e.monto||0),0);
+          tot[c].n += x.length; tot[c].m += mm; n += x.length; m += mm;
+          const sel = selOf===suc && selDia===c;
+          return `<td class="mx sev0${sel?' sel':''}" data-fo="${escapeHTML(suc)}" data-fd="${c}">${x.length?`<span class="mxn">${x.length}</span><span class="mxm">× ${kf(mm)}</span>`:'<span class="mxz">–</span>'}</td>`;
+        }).join('') + `<td class="mx sev0" style="cursor:default">${n?`<span class="mxn">${n}</span><span class="mxm">× ${kf(m)}</span>`:'<span class="mxz">–</span>'}</td></tr>`;
+      });
+      let gn=0, gm=0; cols.forEach(c=>{ gn+=tot[c].n; gm+=tot[c].m; });
+      h += '<tr class="tot"><td class="fl">Región</td>' + cols.map(c=>`<td class="mx sev0${(!selOf&&selDia===c)?' sel':''}" data-fo="" data-fd="${c}">${tot[c].n?`<span class="mxn">${tot[c].n}</span><span class="mxm">× ${kf(tot[c].m)}</span>`:'<span class="mxz">–</span>'}</td>`).join('') + `<td class="mx sev0" style="cursor:default">${gn?`<span class="mxn">${gn}</span><span class="mxm">× ${kf(gm)}</span>`:'<span class="mxz">–</span>'}</td></tr></table></div>`;
+    }
+    h += '<div class="cubeta-detail" id="focoDetail" style="display:none;"></div>';
+    h += '<div id="focoPreg"></div>';
+    wrap.innerHTML = h;
+    // detalle de la celda / etapa elegida
+    const det = $('#focoDetail');
+    if(selVista==='hoy' && selEtapa){
+      const et = FOCO_ET.find(x=>x.k===selEtapa);
+      openStage.foco = true;
+      renderStageDetail({status:et.status, custom:et.custom, icon:et.icon, label:et.label, color:et.color, detailId:'focoDetail', openKey:'foco', rr:()=>renderFoco()});
+    } else if(selVista==='desp' && selDia){
+      const dias = focoDias(t), lastDay = dias.length ? dias[dias.length-1] : t;
+      const items = [];
+      bEntries().forEach(([suc,data])=>(data.crecimiento||[]).forEach(e=>{ if(e.status==='promesa_mesa' && !e.enDate && futuraMesa(e,t) && ((selDia==='sig')?e.mesaPlan>lastDay:e.mesaPlan===selDia)) items.push({...e,sucursal:suc}); }));
+      items.sort((a,b)=>a.sucursal.localeCompare(b.sucursal)||(a.mesaPlan||'').localeCompare(b.mesaPlan||'')||(b.monto||0)-(a.monto||0));
+      det.style.display = '';
+      det.innerHTML = `<div class="cubeta-detail-head" style="background:#C2691E">📅 Sube a mesa ${selDia==='sig'?'la semana siguiente':focoDiaLbl(selDia)} — ${items.length} cuenta(s) · ${fmtMoney(items.reduce((a,e)=>a+(e.monto||0),0))}, ${selOf?escapeHTML(selOf):'todas las sucursales'}</div>
+        <div class="cubeta-detail-body">${items.length?items.map(e=>{ const u=UNIVERSOS.find(x=>x.key===e.tipo); return `<div class="cubeta-detail-item"><span class="cdi-branch">${escapeHTML(e.sucursal)} · ${u?u.label:e.tipo}</span> ${tipoBadge(e.tipo)}<b>${escapeHTML(e.name)}</b> — ${e.monto?fmtMoney(e.monto):'sin monto'} — sube a mesa ${focoDiaLbl(e.mesaPlan)}${notasHTML(e,{status:'promesa_mesa'},t)}</div>`; }).join(''):'<div class="alert-empty">Nada para ese día.</div>'}</div>`;
+      wireNotas(det, {status:'promesa_mesa'}, ()=>renderFoco());
+    }
+    // lista automática para cuestionar
+    const pr = focoPreguntas(t), pw = $('#focoPreg'), top = focoVerTodas ? pr : pr.slice(0,8);
+    pw.innerHTML = `<div class="section-title" style="margin-top:14px">🧐 Para cuestionar hoy — ${pr.length} cuenta(s)${selOf?' · '+escapeHTML(selOf):''}</div>
+      <div class="cubeta-detail"><div class="cubeta-detail-body">${top.length?top.map(({e,fl})=>`<div class="cubeta-detail-item"><span class="cdi-branch">${escapeHTML(e.sucursal)} · ${ETAPA_TXT[e.status]||e.status}</span> ${tipoBadge(e.tipo)}<b>${escapeHTML(e.name)}</b> — ${e.monto?fmtMoney(e.monto):'sin monto'}<div class="foco-flags">${fl.map(([c,x])=>`<span class="foco-flag ${c}">${escapeHTML(x)}</span>`).join('')}</div>${notasHTML(e,{status:e.status},t)}</div>`).join(''):'<div class="alert-empty">Nada que cuestionar por ahora. 👌</div>'}
+        ${pr.length>8?`<button type="button" class="cdi-addbtn" data-foverall="1">${focoVerTodas?'Ver menos':'Ver las '+pr.length}</button>`:''}</div></div>`;
+    wireNotas(pw, {status:'promesa_mesa'}, ()=>renderFoco());
+    if(!focoWired){
+      focoWired = true;
+      wrap.addEventListener('click', ev=>{
+        const b = ev.target.closest('[data-foof],[data-fovista],[data-foet],[data-fo],[data-foverall]'); if(!b) return;
+        if(b.hasAttribute('data-foof')){ selOf = b.dataset.foof||null; render(); return; }
+        if(b.hasAttribute('data-fovista')){ selVista = b.dataset.fovista; selEtapa = null; selDia = null; renderFoco(); return; }
+        if(b.hasAttribute('data-foet')){ selEtapa = selEtapa===b.dataset.foet ? null : b.dataset.foet; renderFoco(); return; }
+        if(b.hasAttribute('data-foverall')){ focoVerTodas = !focoVerTodas; renderFoco(); return; }
+        if(b.hasAttribute('data-fo')){
+          const o = b.dataset.fo||null, same = (selOf===o);
+          selOf = o;
+          if(b.dataset.fk){ selEtapa = (same && selEtapa===b.dataset.fk) ? null : b.dataset.fk; }
+          if(b.dataset.fd){ selDia = (same && selDia===b.dataset.fd) ? null : b.dataset.fd; }
+          render();
+        }
+      });
+    }
   }
 
   // ---------- Última actualización por sucursal (vista rápida, sin bajar) ----------
@@ -3365,6 +3552,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       renderLastUpdated();
       renderSolicitudes(); renderCasosC();
       renderDirectorDatesBanner();
+      renderFoco();
       renderDayChips();
       renderCubetaGrid();
       renderProyTile();
@@ -3407,7 +3595,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.46.0';
+  const APP_VERSION = 'v2.47.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
