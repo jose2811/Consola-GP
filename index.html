@@ -916,7 +916,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.45.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.45.1 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -2250,7 +2250,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     all.sort((a,b)=>((a.d||'')+(a.t||'')).localeCompare((b.d||'')+(b.t||'')));
     return {hoy: all.filter(c=>c.d===today), previo: all.filter(c=>c.d!==today).slice(-1)[0]||null};
   }
-  function pideComentario(e, cfg){ return cfg.status==='promesa_mesa' || cfg.status==='por_firmar' || cfg.status==='por_desembolsar' || e._g==='falta'; }
+  function pideComentario(e, cfg){ return (cfg.status==='promesa_mesa' && !(e.mesaPlan && e.mesaPlan>todayStr())) || cfg.status==='por_firmar' || e._g==='falta'; }
   function notasHTML(e, cfg, today){
     const key = e.sucursal+'::'+e.id;
     const {hoy, previo} = comentariosCuenta(e, today);
@@ -3404,7 +3404,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.45.0';
+  const APP_VERSION = 'v2.45.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
