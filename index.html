@@ -149,6 +149,7 @@
   .cubeta-detail{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden;}
   .cubeta-detail-head{color:#fff;font-weight:700;font-size:12.5px;padding:9px 12px;}
 
+  .mm-autohd{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:10px 2px 2px;}
   .foco-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;}
   .foco-btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;}
   .foco-btn.on{background:var(--ink);border-color:var(--ink);color:#fff;}
@@ -987,14 +988,12 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // Renglones de «Cuentas en 7 días» (universo, compromiso, real). Real lleva % vs compromiso (en cuentas).
   function c7Rows(src, cardMode){
     const t = src.c7t||{}, c = src.c7c||{}, r = src.c7r||{};
-    const pct = pctOf(r.n, c.n), gc = gapClass(r.n, c.n);
+    const pct = (t.m>0) ? pctOf(r.m, t.m) : pctOf(r.n, t.n), gc = (t.m>0) ? gapClass(r.m, t.m) : gapClass(r.n, t.n);
     const falN = c.n>0 ? Math.max(0,(c.n||0)-(r.n||0)) : 0, falM = c.m>0 ? Math.max(0,(c.m||0)-(r.m||0)) : 0;
     const row = (icon,label,o,extra) => cardMode
       ? `<div class="mm-row"><span class="mm-label">${icon} ${label}</span><span class="mm-val">${nfmt(o.n)} · ${fmtMoney(o.m||0)}</span><span class="mm-chip ${extra?gc:''}">${extra?(pct===null?'—':pct+'%'):' '}</span></div>`
       : `<div class="tg-sec-row"><span class="tg-sec-label">${icon} ${label}</span><span class="tg-sec-right"><span class="tg-sec-val">${nfmt(o.n)} · ${fmtMoney(o.m||0)}</span>${extra?`<span class="tg-sec-chip ${gc}">${pct===null?'—':pct+'%'}</span>`:''}</span></div>`;
-    let h = row('⏰','Cuentas en 7 días',t) + row('🎯','Compromiso del día',c) + row('✅','Real del día',r,true);
-    if(falN||falM) h += `<div class="${cardMode?'mm-row':'tg-sec-row'}" style="color:#b3261e;font-size:11.5px;font-weight:700">Faltan ${falN} cuenta${falN===1?'':'s'}${c.m>0?' · '+fmtMoney(falM):''} para el compromiso</div>`;
-    return h;
+    return row('⏰','Cuentas en 7 días',t) + row('✅','Real',r,true);
   }
   const METRICS = [
     {key:'fichas',      label:'Fichas del día',     unit:'count', hasTotal:true, noCompromiso:true},
@@ -1051,6 +1050,14 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     {key:'en_mesa',    icon:'🏦', label:'En mesa'},
     {key:'por_enviar', icon:'📤', label:'Pendiente de subir a mesa'},
     {key:'rechazado',  icon:'⛔', label:'Rechazados (semana)'},
+  ];
+  // Orden y nombres de la tarjeta por oficina = los de "Mesa de análisis y firma" en la Agenda del Gerente
+  const CARD_MESA = [
+    {key:'por_desembolsar', icon:'💰', label:'Por desembolsar'},
+    {key:'por_firmar',      icon:'✍️', label:'Por firmar'},
+    {key:'por_enviar',      icon:'📤', label:'Por enviar'},
+    {key:'en_mesa',         icon:'🏦', label:'En mesa'},
+    {key:'rechazado',       icon:'⛔', label:'Rechazados de la semana'},
   ];
   const CREC_STALE_DAYS = 3;
   // Mismo criterio que la Agenda del Gerente: "Se sube a mesa" es un compromiso de
@@ -1261,7 +1268,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       };
       if(f===hoy){
         const q = x => ({count:(x&&x.n)||0, monto:(x&&x.monto)||0});
-        dia.otros = { por_firmar:q(et.porFirmar), en_mesa:q(et.enMesa), por_enviar:q(et.porEnviar), rechazado:q(et.rechazadosSemana) };
+        dia.otros = { por_desembolsar:q(et.porDesembolsar), por_firmar:q(et.porFirmar), en_mesa:q(et.enMesa), por_enviar:q(et.porEnviar), rechazado:q(et.rechazadosSemana) };
         // Aplazados hoy ("No sube hoy"): siguen en Por enviar en la agenda, pero no cuentan en lo que se sube hoy
         const dif = (d.pipeline||[]).filter(p=>p.difs && p.difs.some(x=>x.d===hoy) && v2Stage(p)==='Por enviar');
         if(dif.length){ dia.otros.por_enviar = {count:Math.max(0,dia.otros.por_enviar.count-dif.length), monto:Math.max(0,dia.otros.por_enviar.monto-dif.reduce((t,p)=>t+(p.monto||0),0))}; }
@@ -3098,8 +3105,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // con días en la etapa — ámbar/rojo con los mismos límites que la Agenda — más rechazos
   // de la semana con su motivo.
   function lockMesHoy(data){ const f=(data.exportedAt?toDateStr(new Date(data.exportedAt)):todayStr()); const lk=data.dias&&data.dias[f]&&data.dias[f].lock; return new Set((lk&&lk.mesa)||[]); }
-  function v2EtapasHTML(sucursal, data, today){
-    if(!data.v2) return '';
+  function v2EtapasHTML(sucursal, data, today, mid){
+    if(!data.v2) return mid||'';
     const pip = data.pipeV2 || [];
     const dia = data.marcadorDias && data.marcadorDias[today];
     let h = '';
@@ -3111,6 +3118,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         <span class="mm-chip ${gapClass(a.real,a.proy)}">${pct===null?'—':pct+'%'}</span>
       </div><div class="mm-bar"><div class="tg-mesa-fill ${gapClass(a.real,a.proy)}" style="width:${Math.min(100,pct||0)}%;height:100%"></div></div></div>`;
     }
+    h += (mid||'');
     const subieron = pip.filter(p=>p.h && p.h.en && p.h.en.d===today);
     const faltan = pip.filter(p=>lockMesHoy(data).has(p.id) && !(p.h && (p.h.en||p.h.de||p.h.re)));
     h += renderCompromisoBox(sucursal, 'v2-subio', subieron, {
@@ -3198,7 +3206,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
 
       let metricsHTML = '<div class="alert-empty">Este reporte no trae Marcador capturado.</div>';
       if(dia && dia.metrics){
-        metricsHTML = METRICS.map(m=>{
+        const _arr = METRICS.map(m=>{
           const d = dia.metrics[m.key] || {real:0, compromiso:0, total:null};
           const isMoney = m.unit==='money';
           const fmtN = v => isMoney ? fmtMoney(v) : String(v||0);
@@ -3236,7 +3244,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
             <span class="mm-val ${signedCls}">${fmtN(d.real)} / ${fmtN(d.compromiso)}${totalStr}</span>
             <span class="mm-chip ${gc}">${pct===null?'—':pct+'%'}</span>
           </div>`;
-        }).join('') + c7Rows(dia.metrics, true);
+        });
+        const _by = {}; METRICS.forEach((m,i)=>{ _by[m.key] = _arr[i]; });
+        // Mismo orden que la Agenda del Gerente: lo que se llena en la junta primero, lo que se llena solo al final
+        metricsHTML = (_by.prospeccion||'') + (_by.fichas||'') + (_by.mora17||'') + c7Rows(dia.metrics, true) + (_by.mora8mas||'')
+          + '<div class="mm-autohd">⚙️ Se llena solo con sus cuentas</div>' + (_by.desembolso||'');
       }
       // Asesores fuera de la meta (vacaciones / baja programada) — así se ve por qué
       // la meta de esa sucursal es menor a lo que su plantilla total sugiere.
@@ -3246,7 +3258,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         : '';
       let otrosHTML = '';
       if(dia && dia.otros){
-        otrosHTML = OTROS_INDICADORES.map(o=>{
+        otrosHTML = CARD_MESA.map(o=>{
           const d = dia.otros[o.key] || {count:0, monto:0};
           return `<div class="mm-row">
             <span class="mm-label">${o.icon} ${o.label}</span>
@@ -3320,8 +3332,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         <div class="mini-metrics">${metricsHTML}</div>
         ${compromisoAlertaHTML(compromisoAlerta(sucursal, data))}
         ${avanceDelDiaHTML(sucursal, today)}
-        ${otrosHTML ? `<div class="mini-metrics" style="margin-top:4px;">${otrosHTML}</div>` : ''}
-        ${v2EtapasHTML(sucursal, data, today)}
+        ${v2EtapasHTML(sucursal, data, today, otrosHTML ? `<div class="mini-metrics" style="margin-top:4px;">${otrosHTML}</div>` : '')}
         ${todayHTML}
         ${overdueHTML}
         ${staleHTML}
@@ -3595,7 +3606,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.47.0';
+  const APP_VERSION = 'v2.47.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
