@@ -880,6 +880,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div class="cubeta-detail" id="mesaDetail" style="display:none;"></div>
     <div id="firmaTile"></div>
     <div class="cubeta-detail" id="firmaDetail" style="display:none;"></div>
+    <div id="pdesTile"></div>
+    <div class="cubeta-detail" id="pdesDetail" style="display:none;"></div>
     <div id="desTile"></div>
     <div class="cubeta-detail" id="desDetail" style="display:none;"></div>
     <div class="section-title">Sucursales cargadas</div>
@@ -914,7 +916,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.44.0 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.45.0 —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -2079,6 +2081,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     {status:'promesa_mesa', icon:'📝', label:'Pendiente de subir a mesa', color:'#C2691E', tileId:'promesaTile', detailId:'promesaDetail', innerId:'promesaTileInner'},
     {status:'analisis',     icon:'📨', label:'En mesa (análisis)', color:'#B8860B', tileId:'mesaTile',    detailId:'mesaDetail',    innerId:'mesaTileInner'},
     {status:'por_firmar',   icon:'✍️', label:'Por firmar',               color:'#1F6F5C', tileId:'firmaTile',   detailId:'firmaDetail',   innerId:'firmaTileInner'},
+    {status:'por_desembolsar', custom:'pd', icon:'💰', label:'Por desembolsar (marcadas hoy)', color:'#0F766E', tileId:'pdesTile', detailId:'pdesDetail', innerId:'pdesTileInner'},
     {status:'desembolsado_hoy', custom:'des', icon:'💰', label:'Desembolsados hoy', color:'#2E7D32', tileId:'desTile', detailId:'desDetail', innerId:'desTileInner'},
   ];
   let openStage = {}; // solo en memoria — qué tarjeta de etapa tiene el detalle desplegado
@@ -2196,6 +2199,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const apl = esAplazadoHoy(e, todayT) && !e.enDate;
         if(cfg.custom==='des'){
           if(e.status==='desembolsado' && e.statusDate===todayT){ count++; monto += (e.monto||0); }
+        } else if(cfg.custom==='pd'){
+          if(e.porDesembolsar && !isCrecDone(e)){ count++; monto += (e.monto||0); }
         } else if(cfg.custom){
           const g = subioGrupo(e, todayT);
           if(g==='ok'){ count++; monto += (e.monto||0); } else if(g==='falta' && !apl){ nF++; mF += (e.monto||0); }
@@ -2211,7 +2216,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         <div class="n">${count}</div>
         <div class="txt">
           <div class="l">${cfg.icon} ${cfg.label}</div>
-          <div class="m">${cfg.custom==='des' ? `${fmtMoney(monto)} desembolsado(s) hoy según lo que reportaron los gerentes — toca para ver el detalle` : cfg.custom ? `${fmtMoney(monto)} · faltan ${nF} (${fmtMoney(mF)}) — toca para ver el detalle` : `${fmtMoney(monto)} tentativo${nA?` · ⏸ ${nA} aplazado(s) hoy (${fmtMoney(mA)}) no cuentan`:''} — toca para ver el detalle`}</div>
+          <div class="m">${cfg.custom==='des' ? `${fmtMoney(monto)} desembolsado(s) hoy según lo que reportaron los gerentes — toca para ver el detalle` : cfg.custom==='pd' ? `${fmtMoney(monto)} marcado(s) «se desembolsa hoy» que aún no se desembolsan — toca para ver el detalle` : cfg.custom ? `${fmtMoney(monto)} · faltan ${nF} (${fmtMoney(mF)}) — toca para ver el detalle` : `${fmtMoney(monto)} tentativo${nA?` · ⏸ ${nA} aplazado(s) hoy (${fmtMoney(mA)}) no cuentan`:''} — toca para ver el detalle`}</div>
         </div>
       </div>`;
     $('#'+cfg.innerId).addEventListener('click', ()=>{
@@ -2230,7 +2235,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   const MOTIVOS_RAPIDOS = {
     promesa_mesa: ['Falta aval / documentos','No se localizó al cliente','Decisión del asesor/gerente','No hubo tiempo','Cliente se echó para atrás'],
     por_firmar: ['Mesa lo liberó tarde','Falta liquidar crédito anterior','Cliente no estaba','Falta documentación','Cliente se echó para atrás'],
-    analisis: ['Mesa sin respuesta','Falta información','Reagendado']
+    analisis: ['Mesa sin respuesta','Falta información','Reagendado'],
+    por_desembolsar: ['Cliente no estaba','Falta firma o documentación','Mesa lo liberó tarde','Se reagendó para mañana']
   };
   let notaAbierta = null;   // 'sucursal::id' con el editor de nota abierto (solo memoria)
   function nowHMc(){ return new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',hour12:false}); }
@@ -2244,7 +2250,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     all.sort((a,b)=>((a.d||'')+(a.t||'')).localeCompare((b.d||'')+(b.t||'')));
     return {hoy: all.filter(c=>c.d===today), previo: all.filter(c=>c.d!==today).slice(-1)[0]||null};
   }
-  function pideComentario(e, cfg){ return cfg.status==='promesa_mesa' || cfg.status==='por_firmar' || e._g==='falta'; }
+  function pideComentario(e, cfg){ return cfg.status==='promesa_mesa' || cfg.status==='por_firmar' || cfg.status==='por_desembolsar' || e._g==='falta'; }
   function notasHTML(e, cfg, today){
     const key = e.sucursal+'::'+e.id;
     const {hoy, previo} = comentariosCuenta(e, today);
@@ -2289,7 +2295,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     subio_hoy:    'Por favor confírmenme a qué hora suben estos créditos a mesa. Si no suben hoy, díganme el motivo.',
     promesa_mesa: 'Por favor confírmenme a qué hora suben estos créditos a mesa. Si no suben hoy, díganme el motivo.',
     analisis:     'Por favor díganme qué respuesta tienen de mesa de estos créditos y cuándo la esperan.',
-    por_firmar:   'Por favor confírmenme a qué hora firman y se desembolsan. Si no se desembolsan hoy, díganme el motivo.'
+    por_firmar:   'Por favor confírmenme a qué hora firman y se desembolsan. Si no se desembolsan hoy, díganme el motivo.',
+    por_desembolsar: 'Por favor confírmenme a qué hora se desembolsan estos créditos. Si no se desembolsan hoy, díganme el motivo.'
   };
   function buildPreguntaText(cfg, items, soloSuc){
     const lista = soloSuc ? items.filter(e=>e.sucursal===soloSuc) : items;
@@ -2323,6 +2330,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       (data.crecimiento||[]).forEach(e=>{
         const apl = esAplazadoHoy(e, today) && !e.enDate;
         if(cfg.custom==='des'){ if(e.status==='desembolsado' && e.statusDate===today) items.push({...e, sucursal}); }
+        else if(cfg.custom==='pd'){ if(e.porDesembolsar && !isCrecDone(e)) items.push({...e, sucursal}); }
         else if(cfg.custom){ const g = subioGrupo(e, today); if(g && !(g==='falta' && apl)) items.push({...e, sucursal, _g:g}); }
         else if(e.status===cfg.status){ if(cfg.status==='promesa_mesa' && apl) aplaz.push({...e, sucursal}); else items.push({...e, sucursal}); }
       });
@@ -2336,14 +2344,14 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const contador = pide.length ? ` · 💬 ${conCom} de ${pide.length} con comentario hoy` : '';
     wrap.style.display = '';
     wrap.innerHTML = `
-      <div class="cubeta-detail-head" style="background:${cfg.color}">${cfg.icon} ${cfg.label} — ${items.length} cuenta(s)${cfg.custom==='des'?' · '+fmtMoney(items.reduce((t,e)=>t+(e.monto||0),0)):''}, todas las sucursales${contador}</div>
+      <div class="cubeta-detail-head" style="background:${cfg.color}">${cfg.icon} ${cfg.label} — ${items.length} cuenta(s)${(cfg.custom==='des'||cfg.custom==='pd')?' · '+fmtMoney(items.reduce((t,e)=>t+(e.monto||0),0)):''}, todas las sucursales${contador}</div>
       ${items.length && cfg.custom!=='des' ? `<div class="cdi-copybar"><button type="button" class="cdi-addbtn" data-copy-suc="">📋 Copiar para preguntar — región</button>${[...new Set(items.map(e=>e.sucursal))].sort().map(su=>`<button type="button" class="cdi-addbtn" data-copy-suc="${escapeHTML(su)}">📋 ${escapeHTML(su)}</button>`).join('')}</div>` : ''}
       <div class="cubeta-detail-body">
         ${items.length ? items.map(e=>{
           const u = UNIVERSOS.find(x=>x.key===e.tipo);
           const days = crecDaysOpen(e, today);
           const stale = isCrecStale(e, today);
-          const tail = cfg.custom==='des' ? (e.montoSol&&e.montoSol!==e.monto?'solicitado '+fmtMoney(e.montoSol)+' · autorizado '+fmtMoney(e.monto):'desembolsado hoy') : null;
+          const tail = cfg.custom==='pd' ? (STATUS_LABELS[e.status]||e.status) : cfg.custom==='des' ? (e.montoSol&&e.montoSol!==e.monto?'solicitado '+fmtMoney(e.montoSol)+' · autorizado '+fmtMoney(e.monto):'desembolsado hoy') : null;
           return `
           <div class="cubeta-detail-item">
             <span class="cdi-branch">${escapeHTML(e.sucursal)} · ${u?u.label:e.tipo}</span>
@@ -3396,7 +3404,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.44.0';
+  const APP_VERSION = 'v2.45.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
