@@ -1587,6 +1587,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       if(dia && dia.metrics){
         METRICS.forEach(m=>{
           const d = dia.metrics[m.key];
+          if(d && m.key==='desembolso'){ sums.desembolso.realN = (sums.desembolso.realN||0)+(d.realN||0); sums.desembolso.compN = (sums.desembolso.compN||0)+(d.compN||0); }
           if(d){ sums[m.key].real += (d.real||0); sums[m.key].compromiso += (d.compromiso||0); sums[m.key].total += (d.total||0); sums[m.key].totalMeta += (m.key==='prospeccion' ? approvalsMetaOf(d) : 0); }
         });
       }
@@ -1636,11 +1637,14 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       // Para Mora 8+: negativo = bajó = bien, positivo = subió = mal. El resto de
       // las métricas no tiene este color especial, solo el chip de porcentaje.
       const signedCls = m.signedColor ? (d.real<0 ? 'sr-good' : (d.real>0 ? 'sr-bad' : '')) : '';
+      // Desembolso: también cuántos créditos (N × $) — solo si las agendas ya mandan el conteo
+      const conN = key==='desembolso' && ((d.realN||0)+(d.compN||0))>0;
+      const nR = conN ? `<span style="font-size:.62em;opacity:.8">${d.realN||0} ×</span> ` : '', nC = conN ? `<span style="font-size:.8em">${d.compN||0} ×</span> ` : '';
       return `
       <div class="tg-hero">
         <div class="tg-hero-label">${icon} ${label}</div>
         <div class="tg-hero-row">
-          <span class="tg-hero-val ${signedCls}">${fmtN(d.real)} <span class="of">/ ${fmtN(d.compromiso)}</span></span>
+          <span class="tg-hero-val ${signedCls}">${nR}${fmtN(d.real)} <span class="of">/ ${nC}${fmtN(d.compromiso)}</span></span>
           <span class="tg-hero-chip ${gc}">${pct===null?'—':pct+'%'}</span>
         </div>
       </div>`;
@@ -3616,7 +3620,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.48.3';
+  const APP_VERSION = 'v2.48.4';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
