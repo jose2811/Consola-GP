@@ -919,7 +919,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="desTile"></div>
     <div class="cubeta-detail" id="desDetail" style="display:none;"></div>
     </details>
-    <div class="section-title">Detalle por oficina</div>
+    <div class="section-title">Sucursales cargadas</div>
     <div id="branchesWrap"></div>
   </div>
 
@@ -2464,11 +2464,6 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   }
   const focoDiaLbl = iso => { const d = new Date(iso+'T12:00:00'); return DOWC[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); };
   let focoWired = false;
-  // Botones de oficina de la sección de detalle (misma selección que el Foco; tocar la activa la quita)
-  document.addEventListener('click', ev=>{
-    const b = ev.target.closest('#branchesWrap [data-foof]'); if(!b) return;
-    const k = b.dataset.foof||null; selOf = (selOf===k) ? null : k; openBranch = selOf; animKey = null; render();
-  });
   function renderFoco(){
     const wrap = $('#focoWrap'); if(!wrap) return;
     const t = todayStr();
@@ -2552,7 +2547,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       focoWired = true;
       wrap.addEventListener('click', ev=>{
         const b = ev.target.closest('[data-foof],[data-fovista],[data-foet],[data-fo],[data-foverall]'); if(!b) return;
-        if(b.hasAttribute('data-foof')){ selOf = b.dataset.foof||null; openBranch = selOf; render(); return; }
+        if(b.hasAttribute('data-foof')){ selOf = b.dataset.foof||null; render(); return; }
         if(b.hasAttribute('data-fovista')){ selVista = b.dataset.fovista; selEtapa = null; selDia = null; renderFoco(); return; }
         if(b.hasAttribute('data-foet')){ selEtapa = selEtapa===b.dataset.foet ? null : b.dataset.foet; renderFoco(); return; }
         if(b.hasAttribute('data-foverall')){ focoVerTodas = !focoVerTodas; renderFoco(); return; }
@@ -3156,6 +3151,25 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       icon:'⏸', label:'Aplazados hoy (no suben a mesa)', cls:'warn',
       itemBuilder: p => { const x=p.difs.find(y=>y.d===today)||{}; return `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${x.motivo?escapeHTML(x.motivo):'<b>sin motivo</b>'}</div>`; }
     });
+    const col = l => l===2 ? 'color:#b3261e;font-weight:800;' : (l===1 ? 'color:#b26a00;font-weight:700;' : '');
+    [['Por enviar','📤'],['En mesa','🏦'],['Por firmar','✍️']].forEach(([st,icon])=>{
+      const list = pip.filter(p=>v2Stage(p)===st && !(st==='Por enviar' && p.difs && p.difs.some(x=>x.d===today))).sort((a,b)=>v2DaysInStage(b,today)-v2DaysInStage(a,today));
+      const worst = list.reduce((m,p)=>Math.max(m,v2Lvl(p,today)),0);
+      h += renderCompromisoBox(sucursal, 'v2-'+st, list, {
+        icon, label: (st==='Por enviar'?'Pendiente de subir a mesa':st) + (worst===2?' · ⚠ con rezago':''), cls: worst===2 ? 'danger' : (worst===1 ? 'warn' : 'today'),
+        itemBuilder: p => {
+          const n = v2DaysInStage(p, today), as = asesorNameFor(data, p.asesor);
+          const nota = (p.notas&&p.notas.length) ? p.notas[p.notas.length-1].x : '';
+          return `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${p.monto?fmtMoney(p.monto):'sin monto'}${as?' · '+escapeHTML(as):''} — <span style="${col(v2Lvl(p,today))}">${n===0?'hoy':n+'d en '+(st==='Por enviar'?'pendiente':st)}</span>${nota?' — "'+escapeHTML(nota)+'"':''}</div>`;
+        }
+      });
+    });
+    const mon = mondayOf(today);
+    const rech = pip.filter(p=>p.h && p.h.re && p.h.re.d>=mon && p.h.re.d<=today);
+    h += renderCompromisoBox(sucursal, 'v2-rech', rech, {
+      icon:'⛔', label:'Rechazados de la semana', cls:'danger',
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${p.monto?fmtMoney(p.monto):'sin monto'} — ${fmtDate(p.h.re.d)} — ${p.motivo?escapeHTML(p.motivo):'<b>sin motivo</b>'}</div>`
+    });
     return h;
   }
 
@@ -3183,15 +3197,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const today = todayStr();
     actualizarCompMax();
     const entries = Object.entries(branches).sort((a,b)=> a[0].localeCompare(b[0]));
-    const btnRow = '<div class="foco-row">' + entries.map(([k,d])=>{
-      const dk = d.marcadorDias && d.marcadorDias[today] ? today : latestMarcadorDate(d);
-      const dy = dk ? d.marcadorDias[dk] : null, ds = (dy&&dy.metrics&&dy.metrics.desembolso)||{};
-      const pd = pctOf(ds.real, ds.compromiso);
-      const warn = (dk && dk!==today) ? ' <span class="fw">⚠ no actualizado</span>' : (!(dy&&dy.fijadoA) ? ' 🔓' : '');
-      return `<button type="button" class="foco-btn foco-stage ${selOf===k?'on':''}" data-foof="${escapeHTML(k)}"><span>${escapeHTML(d.sucursal||k)}${warn}</span><b>${kf(ds.real||0)} / ${kf(ds.compromiso||0)}${pd===null?'':' · '+pd+'%'}</b></button>`;
-    }).join('') + '</div>' + (selOf ? '' : '<div class="foco-leg">Toca una oficina para ver su detalle.</div>');
-    const shown = selOf ? entries.filter(([k])=>k===selOf) : [];
-    wrap.innerHTML = btnRow + shown.map(([sucursal, data])=>{
+    wrap.innerHTML = entries.map(([sucursal, data])=>{
       const dateKey = data.marcadorDias && data.marcadorDias[today] ? today : latestMarcadorDate(data);
       const dia = dateKey ? data.marcadorDias[dateKey] : null;
       const isStaleReport = dateKey && dateKey !== today;
@@ -3326,7 +3332,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         <div class="mini-metrics">${metricsHTML}</div>
         ${compromisoAlertaHTML(compromisoAlerta(sucursal, data))}
         ${avanceDelDiaHTML(sucursal, today)}
-        ${v2EtapasHTML(sucursal, data, today, '')}
+        ${v2EtapasHTML(sucursal, data, today, otrosHTML ? `<div class="mini-metrics" style="margin-top:4px;">${otrosHTML}</div>` : '')}
         ${todayHTML}
         ${overdueHTML}
         ${staleHTML}
@@ -3600,7 +3606,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.48.0';
+  const APP_VERSION = 'v2.48.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
