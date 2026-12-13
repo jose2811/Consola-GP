@@ -1586,6 +1586,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0});
     let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0;
     let aMesaRealG=0, aMesaProyG=0, aMesaRealNG=0, aMesaProyNG=0, rezagG=0;
+    const rezagItems = [];
     let faltaN=0, faltaM=0, difN=0, difM=0;
     // Meta semanal general — se suma la meta que cada gerente capturó para ESTA semana
     // (lunes de hoy) contra lo que de verdad llevan desembolsado en la semana.
@@ -1614,7 +1615,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       totalPosibleCount += activos.length;
       if(dia && dia.aMesa){ aMesaRealG += dia.aMesa.real||0; aMesaProyG += dia.aMesa.proy||0; aMesaRealNG += dia.aMesa.realN||0; aMesaProyNG += dia.aMesa.proyN||0; }
       if(data.v2){
-        rezagG += (data.pipeV2||[]).filter(p=>!(p.h&&(p.h.de||p.h.re)) && v2Lvl(p,today)===2).length;
+        (data.pipeV2||[]).filter(p=>!(p.h&&(p.h.de||p.h.re)) && v2Lvl(p,today)===2).forEach(p=>{
+          const ns = p.notas||[], un = ns.length ? ns[ns.length-1] : null;
+          rezagItems.push({suc:data.sucursal||'', name:p.name, tipo:p.tipo||'nuevo', stage:v2Stage(p), dias:v2DaysInStage(p,today), monto:p.monto||0, nota:un?un.x:'', notaD:un?un.d:''});
+        });
+        rezagG = rezagItems.length;
         const lkM = lockMesHoy(data), pv = data.pipeV2||[];
         const fal = pv.filter(p=>lkM.has(p.id) && !(p.h&&(p.h.en||p.h.de||p.h.re)));
         const dif = pv.filter(p=>p.difs && p.difs.some(x=>x.d===today) && !(p.h&&(p.h.en||p.h.de||p.h.re)));
@@ -1749,13 +1754,56 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         ${OTROS_INDICADORES.map(o=>otroRow(o.key, o.icon, o.label)).join('')}
       </div>
       <div class="tg-secondary" style="margin-top:6px;">
-                <div class="tg-sec-row"><span class="tg-sec-label">⚠ Expedientes con rezago (rojo)</span><span class="tg-sec-val" style="${rezagG?'color:#b3261e;font-weight:800;':''}">${rezagG}</span></div>
+                <button type="button" id="rezagBtn" class="tg-sec-row" style="width:100%;background:none;border:0;font-family:inherit;color:inherit;cursor:${rezagG?'pointer':'default'};text-align:left;"><span class="tg-sec-label">⚠ Expedientes con rezago (rojo) ${rezagG?(rezagOpen?'▾':'▸'):''}</span><span class="tg-sec-val" style="${rezagG?'color:#ff8a80;font-weight:800;':''}">${rezagG}</span></button>
       </div>
+      ${rezagG&&rezagOpen?rezagPanelHTML(rezagItems):''}
       <div class="tg-crec-row">
         <div class="tg-crec-stat"><b>${totalPosibleCount}</b><span>créditos posibles (${fmtMoney(totalPosibleMonto)})</span></div>
         <div class="tg-crec-stat"><b>${totalPorDesembolsarCount}</b><span>proyectado a desembolsar hoy (${fmtMoney(totalPorDesembolsarMonto)})</span></div>
       </div>
     `;
+    const rb = wrap.querySelector('#rezagBtn');
+    if(rb && rezagG) rb.addEventListener('click', ()=>{ rezagOpen = !rezagOpen; renderTotalGeneral(); });
+    wrap.querySelectorAll('[data-rezcopy]').forEach(b=>b.addEventListener('click', ()=>{
+      copiarPregunta(buildRezagoText(rezagItems, b.dataset.rezcopy||''));
+    }));
+  }
+  // ---- Expedientes con rezago: lista por oficina + mensaje para preguntar ----
+  let rezagOpen = false;
+  function buildRezagoText(items, suc){
+    const lista = suc ? items.filter(x=>x.suc===suc) : items;
+    if(!lista.length) return '';
+    const por = {}; lista.forEach(x=>{ (por[x.suc] = por[x.suc]||[]).push(x); });
+    let out = `*⚠ Expedientes con rezago* — ${lista.length} cuenta(s) · ${fmtMoney(lista.reduce((t,x)=>t+x.monto,0))}\n`;
+    Object.keys(por).sort().forEach(k=>{
+      out += `\n*${k}* (${por[k].length})\n`;
+      por[k].sort((a,b)=>b.dias-a.dias).forEach((x,i)=>{ out += `${i+1}. ${x.name} — ${x.stage} — ${x.monto?fmtMoney(x.monto):'sin monto'} — ${x.dias} día(s) sin movimiento\n`; });
+    });
+    return out + '\nPor favor díganme qué pasó con cada uno, qué falta y para cuándo se resuelve.';
+  }
+  function rezagPanelHTML(items){
+    const por = {}; items.forEach(x=>{ (por[x.suc] = por[x.suc]||[]).push(x); });
+    const btn = 'background:#fff;color:#1f2a37;border:1px solid #cfd6dd;border-radius:999px;padding:5px 11px;font:600 12px inherit;cursor:pointer;';
+    let h = `<div style="background:#fff;color:#1f2a37;border-radius:12px;margin:8px 0;padding:12px 14px;border-left:4px solid #b3261e;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <b>⚠ Expedientes con rezago — ${items.length}</b>
+        <button type="button" data-rezcopy="" style="${btn}">📋 Copiar todas</button>
+      </div>`;
+    Object.keys(por).sort().forEach(k=>{
+      const arr = por[k].sort((a,b)=>b.dias-a.dias), ger = (typeof gerOf==='function' ? gerOf(k) : '');
+      h += `<div style="border-top:1px dashed #d8dde2;padding-top:8px;margin-top:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <b>${escapeHTML(k)} <span style="font-weight:500;color:#6b7785;">· ${arr.length}${ger?' · '+escapeHTML(ger):''}</span></b>
+          <button type="button" data-rezcopy="${escapeHTML(k)}" style="${btn}">📋 Copiar para ${escapeHTML(ger||k)}</button>
+        </div>`;
+      arr.forEach(x=>{
+        h += `<div style="font-size:13px;margin-top:6px;line-height:1.35;">
+          ${tipoBadge(x.tipo)}<b>${escapeHTML(x.name)}</b> — ${x.monto?fmtMoney(x.monto):'sin monto'}
+          <div style="color:#6b7785;font-size:12px;">${escapeHTML(x.stage)} · <b style="color:#b3261e;">${x.dias} día(s) sin movimiento</b>${x.nota?' · 💬 '+escapeHTML(x.nota):' · sin comentarios'}</div></div>`;
+      });
+      h += `</div>`;
+    });
+    return h + `</div>`;
   }
 
   // ---------- Resumen del día para WhatsApp ----------
@@ -3636,7 +3684,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.51.0';
+  const APP_VERSION = 'v2.52.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
