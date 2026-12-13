@@ -1774,12 +1774,13 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const lista = suc ? items.filter(x=>x.suc===suc) : items;
     if(!lista.length) return '';
     const por = {}; lista.forEach(x=>{ (por[x.suc] = por[x.suc]||[]).push(x); });
-    let out = `*⚠ Expedientes con rezago* — ${lista.length} cuenta(s) · ${fmtMoney(lista.reduce((t,x)=>t+x.monto,0))}\n`;
+    let out = '📲 Estas cuentas no se han movido en su Agenda del Gerente. Aprovechen la junta de hoy con sus asesores: revisen cada una y actualicen la agenda con el comentario de qué falta y la fecha compromiso (cuándo sube a mesa / se firma / se desembolsa). Lo reviso ahí.\n\n';
+    out += `*⚠ Expedientes con rezago* — ${lista.length} cuenta(s) · ${fmtMoney(lista.reduce((t,x)=>t+x.monto,0))}\n`;
     Object.keys(por).sort().forEach(k=>{
       out += `\n*${k}* (${por[k].length})\n`;
       por[k].sort((a,b)=>b.dias-a.dias).forEach((x,i)=>{ out += `${i+1}. ${x.name} — ${x.stage} — ${x.monto?fmtMoney(x.monto):'sin monto'} — ${x.dias} día(s) sin movimiento\n`; });
     });
-    return out + '\n📲 Estas cuentas no se han movido en su Agenda del Gerente. Aprovechen la junta de hoy con sus asesores: revisen cada una y actualicen la agenda con el comentario de qué falta y la fecha compromiso (cuándo sube a mesa / se firma / se desembolsa). Lo reviso ahí.';
+    return out.trimEnd();
   }
   function rezagPanelHTML(items){
     const por = {}; items.forEach(x=>{ (por[x.suc] = por[x.suc]||[]).push(x); });
@@ -3684,7 +3685,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.52.1';
+  const APP_VERSION = 'v2.52.2';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
