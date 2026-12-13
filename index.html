@@ -159,6 +159,9 @@
   .foco-stage b{font-family:'IBM Plex Mono',monospace;font-size:15px;}
   .foco-stage small{font-size:11px;font-weight:600;opacity:.8;}
   .foco-stage .fw{color:var(--danger);font-weight:800;}
+  .foco-btn.foco-stage{border-left:4px solid var(--stc,#999);border-radius:10px;}
+  .foco-btn.foco-stage.on{background:color-mix(in srgb, var(--stc,#999) 13%, #fff);color:var(--ink);border-color:var(--stc,#999);}
+  .foco-btn.foco-stage.on .fw{color:var(--danger);}
   .foco-stage .fa{color:var(--warn);font-weight:800;}
   .foco-btn.of.on{background:var(--m1);border-color:var(--m1);color:#fff;box-shadow:0 0 0 3px var(--m1-soft);}
   #focoTitle .fo-of{color:var(--m1);}
@@ -1956,9 +1959,23 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(!rows.length){ toast('No hay expedientes por firmar, en mesa o por enviar'); return; }
     rows.sort((a,b)=>a.suc.localeCompare(b.suc)||a.ord-b.ord||a.nom.localeCompare(b.nom));
     try{ await loadXlsx(); }catch(err){ toast(err.message); return; }
-    const aoa = [['Nombre prospecto','Sucursal','Tipo de Cliente','Monto','Fecha de desembolso','Status']].concat(rows.map(r=>[r.nom, r.suc, r.tipo, r.monto, r.fecha, r.status]));
+    // Último comentario del gerente y última nota del GP (la consola) de cada cuenta
+    const fdd = d => d ? String(d).slice(8,10)+'/'+String(d).slice(5,7) : '';
+    const ultimos = key => {
+      const bk = key.slice(0,key.indexOf('|')), id = key.slice(key.indexOf('|')+1);
+      const data = branches[bk], e = data && (data.crecimiento||[]).find(x=>(x.id||x.name)===id);
+      if(!e) return {ger:'', gp:''};
+      const ord = (a,b)=>((a.d||'')+(a.t||'')).localeCompare((b.d||'')+(b.t||''));
+      const g = []; (e.comments||[]).forEach(c=>g.push({d:c.date, t:c.time||'', x:c.text}));
+      (e.difs||[]).forEach(c=>g.push({d:c.d, t:c.t||'', x:'No sube hoy: '+(c.motivo||'sin motivo')}));
+      g.sort(ord);
+      const n = ((data.notasGP||{})[e.id]||[]).map(c=>({d:c.d, t:c.t||'', x:c.x})).sort(ord);
+      const f = c => c ? fdd(c.d)+(c.t?' '+c.t:'')+' · '+c.x : '';
+      return {ger:f(g[g.length-1]), gp:f(n[n.length-1])};
+    };
+    const aoa = [['Nombre prospecto','Sucursal','Tipo de Cliente','Monto','Fecha de desembolso','Status','Último comentario del gerente','Nota GP']].concat(rows.map(r=>{ const u = ultimos(r.key); return [r.nom, r.suc, r.tipo, r.monto, r.fecha, r.status, u.ger, u.gp]; }));
     const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true});
-    ws['!cols'] = [{wch:34},{wch:16},{wch:15},{wch:12},{wch:20},{wch:36}];
+    ws['!cols'] = [{wch:34},{wch:16},{wch:15},{wch:12},{wch:20},{wch:36},{wch:60},{wch:50}];
     for(let i=1;i<aoa.length;i++){ const m = ws['D'+(i+1)]; if(m) m.z = '"$"#,##0'; const f = ws['E'+(i+1)]; if(f && f.v) f.z = 'dd/mm/yyyy'; }
     const wn = XLSX.utils.aoa_to_sheet([['Sucursal','Prospecto','Status','Última nota (últimos 3 días)','Motivo de aplazamiento']].concat(notas.length?notas:[['(sin notas recientes)','','','','']]));
     wn['!cols'] = [{wch:16},{wch:34},{wch:34},{wch:60},{wch:30}];
@@ -2507,7 +2524,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           if(et.falta) (data.crecimiento||[]).forEach(e=>{ if(et.falta(e,t)) faltaSub++; });
         });
         const sub = falta ? `<small class="fw">⚠ ${falta} sin comentario</small>` : (faltaSub ? `<small class="fw">⏳ faltan ${faltaSub} por subir</small>` : (estanc ? `<small class="fa">⏳ ${estanc} sin movimiento</small>` : '<small>&nbsp;</small>'));
-        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${sub}</button>`;
+        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" style="--stc:${et.color}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${sub}</button>`;
       };
       h += '<div class="foco-row">' + FOCO_ET.slice(0,4).map(stBtn).join('') + '</div>';
       h += '<div class="foco-row">' + FOCO_ET.slice(4).map(stBtn).join('') + '</div>';
@@ -2521,7 +2538,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       h += '<div class="foco-leg" style="margin-top:2px">Cuentas que ya traen fecha para subir a mesa después de hoy (aplazadas o programadas).</div>';
       h += '<div class="foco-row">' + cols.map(c=>{
         const x = todos.filter(e=>bucket(e)===c), m = x.reduce((a,e)=>a+(e.monto||0),0);
-        return `<button type="button" class="foco-btn foco-stage ${selDia===c?'on':''}" data-fodia="${c}"><span>📅 ${c==='sig'?'Semana siguiente':focoDiaLbl(c)}</span><b>${x.length} · ${kf(m)}</b><small>&nbsp;</small></button>`;
+        return `<button type="button" class="foco-btn foco-stage ${selDia===c?'on':''}" style="--stc:#C2691E" data-fodia="${c}"><span>📅 ${c==='sig'?'Semana siguiente':focoDiaLbl(c)}</span><b>${x.length} · ${kf(m)}</b><small>&nbsp;</small></button>`;
       }).join('') + '</div>';
     }
     h += '<div class="cubeta-detail" id="focoDetail" style="display:none;"></div>';
@@ -3619,7 +3636,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.50.1';
+  const APP_VERSION = 'v2.51.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
