@@ -159,6 +159,11 @@
   .foco-stage b{font-family:'IBM Plex Mono',monospace;font-size:15px;}
   .foco-stage small{font-size:11px;font-weight:600;opacity:.8;}
   .foco-stage .fw{color:var(--danger);font-weight:800;}
+  .foco-stage .fa{color:var(--warn);font-weight:800;}
+  .foco-btn.of.on{background:var(--m1);border-color:var(--m1);color:#fff;box-shadow:0 0 0 3px var(--m1-soft);}
+  #focoTitle .fo-of{color:var(--m1);}
+  @keyframes focoPulse{0%{box-shadow:0 0 0 0 rgba(30,95,168,.55);}100%{box-shadow:0 0 0 14px rgba(30,95,168,0);}}
+  .foco-btn.of.on.pulse{animation:focoPulse .9s ease-out 2;}
   .foco-stage.on .fw{color:#ffb4ae;}
   .foco-mxw{overflow-x:auto;margin:4px 0 6px;}
   table.foco-mx{border-collapse:separate;border-spacing:4px;width:100%;min-width:0;table-layout:fixed;}
@@ -2478,7 +2483,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     return dias;
   }
   const focoDiaLbl = iso => { const d = new Date(iso+'T12:00:00'); return DOWC[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); };
-  let focoWired = false;
+  let focoWired = false, focoPulse = false;
   function renderFoco(){
     const wrap = $('#focoWrap'); if(!wrap) return;
     const t = todayStr();
@@ -2487,55 +2492,35 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const lbl = ([k,d])=>escapeHTML(d.sucursal||k);
     // fila 1: oficinas + vista
     let h = '<div class="foco-row">'
-      + `<button type="button" class="foco-btn ${!selOf?'on':''}" data-foof="">Todas</button>`
-      + ents.map(([k,d])=>`<button type="button" class="foco-btn ${selOf===k?'on':''}" data-foof="${escapeHTML(k)}">${lbl([k,d])}</button>`).join('')
+      + `<button type="button" class="foco-btn of ${!selOf?'on':''}" data-foof="">Todas</button>`
+      + ents.map(([k,d])=>`<button type="button" class="foco-btn of ${selOf===k?'on':''}" data-foof="${escapeHTML(k)}">${lbl([k,d])}</button>`).join('')
       + '</div>';
     h = `<div class="foco-row"><button type="button" class="foco-btn" data-foup="1">⬆ Últimas actualizaciones</button></div><div class="foco-row"><button type="button" class="foco-btn vista ${selVista==='hoy'?'on':''}" data-fovista="hoy">Hoy</button><button type="button" class="foco-btn vista ${selVista==='desp'?'on':''}" data-fovista="desp">Después</button></div>` + h;
     if(selVista==='hoy'){
       // fila 2: botones de etapa (con números) para la selección
       h += '<div class="foco-row">' + FOCO_ET.map(et=>{
-        let n=0, m=0, falta=0;
-        bEntries().forEach(([suc,data])=>focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); if(et.k==='pf'||et.k==='pe'){ if(!futuraMesa(e,t) && sinComHoy(e,t)) falta++; } }));
-        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${falta?`<small class="fw">⚠ ${falta} sin comentario</small>`:'<small>&nbsp;</small>'}</button>`;
+        let n=0, m=0, falta=0, estanc=0;
+        bEntries().forEach(([suc,data])=>focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); if(et.k==='pf'||et.k==='pe'){ if(!futuraMesa(e,t) && sinComHoy(e,t)) falta++; } if(et.k!=='re' && !futuraMesa(e,t) && isCrecStale(e,t)) estanc++; }));
+        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${falta?`<small class="fw">⚠ ${falta} sin comentario</small>`:(estanc?`<small class="fa">⏳ ${estanc} sin movimiento</small>`:'<small>&nbsp;</small>')}</button>`;
       }).join('') + '</div>';
-      // matriz oficina × etapa (siempre todas las oficinas, para comparar)
-      const tot = FOCO_ET.map(()=>({n:0,m:0,s:0}));
-      h += '<div class="foco-mxw"><table class="foco-mx"><tr><th class="fl"></th>' + FOCO_ET.map(et=>`<th>${et.short}</th>`).join('') + '</tr>';
-      ents.forEach(([suc,data])=>{
-        h += `<tr><td class="fl">${lbl([suc,data])}</td>` + FOCO_ET.map((et,i)=>{
-          const its = focoItems(data,suc,et,t); let s = 0, m = 0;
-          its.forEach(e=>{ s = Math.max(s, focoSev(e,t,et.k)); m += (e.monto||0); });
-          tot[i].n += its.length; tot[i].m += m; tot[i].s = Math.max(tot[i].s, s);
-          const sel = selOf===suc && selEtapa===et.k;
-          return `<td class="mx sev${s}${sel?' sel':''}" data-fo="${escapeHTML(suc)}" data-fk="${et.k}">${its.length?`<span class="mxn">${its.length}</span><span class="mxm">× ${kf(m)}</span>`:'<span class="mxz">–</span>'}</td>`;
-        }).join('') + '</tr>';
-      });
-      h += '<tr class="tot"><td class="fl">Región</td>' + FOCO_ET.map((et,i)=>`<td class="mx sev${tot[i].s}${(!selOf&&selEtapa===et.k)?' sel':''}" data-fo="" data-fk="${et.k}">${tot[i].n?`<span class="mxn">${tot[i].n}</span><span class="mxm">× ${kf(tot[i].m)}</span>`:'<span class="mxz">–</span>'}</td>`).join('') + '</tr></table></div>';
-      h += '<div class="foco-leg">🔴 falta comentario de hoy o debía subir y no subió · 🟡 días sin movimiento · toca una celda para ver las cuentas</div>';
     } else {
       // Después: cuentas con fecha de subida a mesa posterior a hoy, por día
       const dias = focoDias(t), lastDay = dias.length ? dias[dias.length-1] : t;
       const bucket = e => e.mesaPlan<=lastDay ? e.mesaPlan : 'sig';
       const cols = dias.concat(['sig']);
-      const get = (data,suc)=>(data.crecimiento||[]).filter(e=>e.status==='promesa_mesa' && !e.enDate && futuraMesa(e,t)).map(e=>({...e,sucursal:suc}));
-      const tot = {}; cols.forEach(c=>tot[c]={n:0,m:0});
+      const todos = [];
+      bEntries().forEach(([suc,data])=>(data.crecimiento||[]).forEach(e=>{ if(e.status==='promesa_mesa' && !e.enDate && futuraMesa(e,t)) todos.push(e); }));
       h += '<div class="foco-leg" style="margin-top:2px">Cuentas que ya traen fecha para subir a mesa después de hoy (aplazadas o programadas).</div>';
-      h += '<div class="foco-mxw"><table class="foco-mx"><tr><th class="fl"></th>' + cols.map(c=>`<th>${c==='sig'?'Sem. sig.':focoDiaLbl(c)}</th>`).join('') + '<th>Total</th></tr>';
-      ents.forEach(([suc,data])=>{
-        const its = get(data,suc); let n=0, m=0;
-        h += `<tr><td class="fl">${lbl([suc,data])}</td>` + cols.map(c=>{
-          const x = its.filter(e=>bucket(e)===c), mm = x.reduce((a,e)=>a+(e.monto||0),0);
-          tot[c].n += x.length; tot[c].m += mm; n += x.length; m += mm;
-          const sel = selOf===suc && selDia===c;
-          return `<td class="mx sev0${sel?' sel':''}" data-fo="${escapeHTML(suc)}" data-fd="${c}">${x.length?`<span class="mxn">${x.length}</span><span class="mxm">× ${kf(mm)}</span>`:'<span class="mxz">–</span>'}</td>`;
-        }).join('') + `<td class="mx sev0" style="cursor:default">${n?`<span class="mxn">${n}</span><span class="mxm">× ${kf(m)}</span>`:'<span class="mxz">–</span>'}</td></tr>`;
-      });
-      let gn=0, gm=0; cols.forEach(c=>{ gn+=tot[c].n; gm+=tot[c].m; });
-      h += '<tr class="tot"><td class="fl">Región</td>' + cols.map(c=>`<td class="mx sev0${(!selOf&&selDia===c)?' sel':''}" data-fo="" data-fd="${c}">${tot[c].n?`<span class="mxn">${tot[c].n}</span><span class="mxm">× ${kf(tot[c].m)}</span>`:'<span class="mxz">–</span>'}</td>`).join('') + `<td class="mx sev0" style="cursor:default">${gn?`<span class="mxn">${gn}</span><span class="mxm">× ${kf(gm)}</span>`:'<span class="mxz">–</span>'}</td></tr></table></div>`;
+      h += '<div class="foco-row">' + cols.map(c=>{
+        const x = todos.filter(e=>bucket(e)===c), m = x.reduce((a,e)=>a+(e.monto||0),0);
+        return `<button type="button" class="foco-btn foco-stage ${selDia===c?'on':''}" data-fodia="${c}"><span>📅 ${c==='sig'?'Semana siguiente':focoDiaLbl(c)}</span><b>${x.length} · ${kf(m)}</b><small>&nbsp;</small></button>`;
+      }).join('') + '</div>';
     }
     h += '<div class="cubeta-detail" id="focoDetail" style="display:none;"></div>';
     h += '<div id="focoPreg"></div>';
     wrap.innerHTML = h;
+    { const ti = document.getElementById('focoTitle'); if(ti){ const o = selOf && branches[selOf] ? (branches[selOf].sucursal||selOf) : ''; ti.innerHTML = '🎯 Foco del día' + (o ? ' — <span class="fo-of">'+escapeHTML(o)+'</span>' : ''); } }
+    if(focoPulse){ focoPulse = false; const on = wrap.querySelector('.foco-btn.of.on'); if(on) on.classList.add('pulse'); }
     // detalle de la celda / etapa elegida
     const det = $('#focoDetail');
     if(selVista==='hoy' && selEtapa){
@@ -2561,19 +2546,13 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(!focoWired){
       focoWired = true;
       wrap.addEventListener('click', ev=>{
-        const b = ev.target.closest('[data-foof],[data-fovista],[data-foet],[data-fo],[data-foverall],[data-foup]'); if(!b) return;
+        const b = ev.target.closest('[data-foof],[data-fovista],[data-foet],[data-fodia],[data-foverall],[data-foup]'); if(!b) return;
         if(b.hasAttribute('data-foup')){ const t = document.getElementById('lastUpdatedWrap'); const tt = (t && t.style.display!=='none') ? t : document.getElementById('totalGeneral'); if(tt) tt.scrollIntoView({behavior:'smooth', block:'start'}); return; }
         if(b.hasAttribute('data-foof')){ selOf = b.dataset.foof||null; render(); return; }
         if(b.hasAttribute('data-fovista')){ selVista = b.dataset.fovista; selEtapa = null; selDia = null; renderFoco(); return; }
         if(b.hasAttribute('data-foet')){ selEtapa = selEtapa===b.dataset.foet ? null : b.dataset.foet; renderFoco(); return; }
         if(b.hasAttribute('data-foverall')){ focoVerTodas = !focoVerTodas; renderFoco(); return; }
-        if(b.hasAttribute('data-fo')){
-          const o = b.dataset.fo||null, same = (selOf===o);
-          selOf = o;
-          if(b.dataset.fk){ selEtapa = (same && selEtapa===b.dataset.fk) ? null : b.dataset.fk; }
-          if(b.dataset.fd){ selDia = (same && selDia===b.dataset.fd) ? null : b.dataset.fd; }
-          render();
-        }
+        if(b.hasAttribute('data-fodia')){ selDia = (selDia===b.dataset.fodia) ? null : b.dataset.fodia; renderFoco(); return; }
       });
     }
   }
@@ -3382,7 +3361,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     });
     wrap.querySelectorAll('.branch-card.collapsed .branch-sum').forEach(el=>el.addEventListener('click', ()=>{ const hd = el.closest('.branch-card').querySelector('.branch-head'); if(hd) hd.click(); }));
     wrap.querySelectorAll('[data-gofoco]').forEach(btn=>btn.addEventListener('click', ()=>{
-      selOf = btn.closest('.branch-card').dataset.sucursal; selVista = 'hoy'; selEtapa = null; render();
+      selOf = btn.closest('.branch-card').dataset.sucursal; selVista = 'hoy'; selEtapa = null; focoPulse = true; render();
       const f = document.getElementById('focoTitle'); if(f) f.scrollIntoView({behavior:'smooth', block:'start'});
     }));
     wrap.querySelectorAll('[data-action="toggle-detail"]').forEach(btn=>{
@@ -3632,7 +3611,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.49.1';
+  const APP_VERSION = 'v2.50.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
