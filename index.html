@@ -2439,9 +2439,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   const FOCO_ET = [
     {k:'pd', icon:'💰', label:'Por desembolsar', short:'💰 Por desemb.', status:'por_desembolsar', custom:'pd', color:'#0F766E', test:(e)=>!!e.porDesembolsar && !isCrecDone(e)},
     {k:'pf', icon:'✍️', label:'Por firmar',      short:'✍️ Por firmar',  status:'por_firmar', color:'#1F6F5C', test:(e)=>e.status==='por_firmar'},
-    {k:'pe', icon:'📤', label:'Por enviar',      short:'📤 Por enviar',  status:'promesa_mesa', color:'#C2691E', test:(e,t)=>e.status==='promesa_mesa' && !(esAplazadoHoy(e,t) && !e.enDate)},
+    {k:'pe', icon:'📤', label:'Por enviar a mesa', short:'📤 Por enviar', status:'promesa_mesa', color:'#C2691E', test:(e,t)=>e.status==='promesa_mesa' && !(esAplazadoHoy(e,t) && !e.enDate)},
     {k:'em', icon:'🏦', label:'En mesa',         short:'🏦 En mesa',     status:'analisis', color:'#B8860B', test:(e)=>e.status==='analisis'},
-    {k:'re', icon:'⛔', label:'Rechazados de la semana', short:'⛔ Rechaz.', status:'rechazado', custom:'rej', color:'#B42318', test:(e,t)=>e.status==='rechazado' && (e.statusDate||'')>=mondayOf(t)}
+    {k:'sh', icon:'📨', label:'Subieron hoy a mesa', short:'📨 Subieron hoy', status:'subio_hoy', custom:true, color:'#1E5FA8', noAlert:true, test:(e,t)=>subioGrupo(e,t)==='ok', falta:(e,t)=>subioGrupo(e,t)==='falta' && !(esAplazadoHoy(e,t) && !e.enDate)},
+    {k:'dh', icon:'✅', label:'Desembolsados hoy', short:'✅ Desemb. hoy', status:'desembolsado_hoy', custom:'des', color:'#2E7D32', noAlert:true, test:(e,t)=>e.status==='desembolsado' && e.statusDate===t},
+    {k:'re', icon:'⛔', label:'Rechazados de la semana', short:'⛔ Rechaz.', status:'rechazado', custom:'rej', color:'#B42318', noAlert:true, test:(e,t)=>e.status==='rechazado' && (e.statusDate||'')>=mondayOf(t)}
   ];
   const kf = v => '$'+((v||0)>=1000 ? Math.round(v/1000)+'k' : Math.round(v||0));
   const sinComHoy = (e,t)=> pideComentario(e,{status:e.status}) && !comentariosCuenta(e,t).hoy.length;
@@ -2498,11 +2500,17 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     h = `<div class="foco-row"><button type="button" class="foco-btn" data-foup="1">⬆ Últimas actualizaciones</button></div><div class="foco-row"><button type="button" class="foco-btn vista ${selVista==='hoy'?'on':''}" data-fovista="hoy">Hoy</button><button type="button" class="foco-btn vista ${selVista==='desp'?'on':''}" data-fovista="desp">Después</button></div>` + h;
     if(selVista==='hoy'){
       // fila 2: botones de etapa (con números) para la selección
-      h += '<div class="foco-row">' + FOCO_ET.map(et=>{
-        let n=0, m=0, falta=0, estanc=0;
-        bEntries().forEach(([suc,data])=>focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); if(et.k==='pf'||et.k==='pe'){ if(!futuraMesa(e,t) && sinComHoy(e,t)) falta++; } if(et.k!=='re' && !futuraMesa(e,t) && isCrecStale(e,t)) estanc++; }));
-        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${falta?`<small class="fw">⚠ ${falta} sin comentario</small>`:(estanc?`<small class="fa">⏳ ${estanc} sin movimiento</small>`:'<small>&nbsp;</small>')}</button>`;
-      }).join('') + '</div>';
+      const stBtn = et=>{
+        let n=0, m=0, falta=0, estanc=0, faltaSub=0;
+        bEntries().forEach(([suc,data])=>{
+          focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); if(et.k==='pf'||et.k==='pe'){ if(!futuraMesa(e,t) && sinComHoy(e,t)) falta++; } if(!et.noAlert && !futuraMesa(e,t) && isCrecStale(e,t)) estanc++; });
+          if(et.falta) (data.crecimiento||[]).forEach(e=>{ if(et.falta(e,t)) faltaSub++; });
+        });
+        const sub = falta ? `<small class="fw">⚠ ${falta} sin comentario</small>` : (faltaSub ? `<small class="fw">⏳ faltan ${faltaSub} por subir</small>` : (estanc ? `<small class="fa">⏳ ${estanc} sin movimiento</small>` : '<small>&nbsp;</small>'));
+        return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${sub}</button>`;
+      };
+      h += '<div class="foco-row">' + FOCO_ET.slice(0,4).map(stBtn).join('') + '</div>';
+      h += '<div class="foco-row">' + FOCO_ET.slice(4).map(stBtn).join('') + '</div>';
     } else {
       // Después: cuentas con fecha de subida a mesa posterior a hoy, por día
       const dias = focoDias(t), lastDay = dias.length ? dias[dias.length-1] : t;
@@ -3611,7 +3619,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.50.0';
+  const APP_VERSION = 'v2.50.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
