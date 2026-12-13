@@ -959,7 +959,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="archiveResults"></div>
   </div>
 
-  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · v2.45.2 —</div>
+  <div class="footer">— created by <b>Joe Fdz &amp; Claude !!</b> · <span id="footVer">v2.49.1</span> —</div>
 
 </div>
 <div class="toast" id="toast"></div>
@@ -1118,7 +1118,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // Datos que SOLO existen en la consola (fechas capturadas por el director, marcas de
   // "atendida"): el reporte del gerente no los trae, así que al recibir un reporte
   // nuevo hay que conservarlos en vez de pisarlos.
-  const DIRECTOR_ONLY_FIELDS = ['overrides','gerenteInfo','solicitudesAtendidas','notasGP','casosEsc'];
+  const DIRECTOR_ONLY_FIELDS = ['overrides','gerenteInfo','solicitudesAtendidas','notasGP','casosEsc','casosRes'];
   function stripDirectorOnly(o){ if(!o) return o; const c = {...o}; DIRECTOR_ONLY_FIELDS.forEach(f=>delete c[f]); return c; }
   function adoptBranch(key, incoming){
     const prev = branches[key];
@@ -2376,11 +2376,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   }
   async function copiarPregunta(text){
     try{
-      if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); toast('Copiado — listo para WhatsApp'); return; }
+      if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); toast('Copiado — pégalo en WhatsApp o Teams'); return; }
       throw new Error('no clipboard');
     }catch(e){
       const ok = copyDaySummaryFallback(text);
-      toast(ok?'Copiado — listo para WhatsApp':'No se pudo copiar — selecciona el texto manualmente');
+      toast(ok?'Copiado — pégalo en WhatsApp o Teams':'No se pudo copiar — selecciona el texto manualmente');
     }
   }
   function renderStageDetail(cfg){
@@ -2701,7 +2701,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   function czLista(){
     const L = [];
     Object.entries(branches).forEach(([suc,data])=>{
-      (Array.isArray(data.casos)?data.casos:[]).filter(c=>c.estado!=='resuelto').forEach(c=>{
+      (Array.isArray(data.casos)?data.casos:[]).filter(c=>c.estado!=='resuelto' && !(data.casosRes&&data.casosRes[c.id])).forEach(c=>{
         L.push({suc, nombre:data.sucursal||suc, gerente:data.gerente||'', c, esc:(data.casosEsc&&data.casosEsc[c.id])||[], envio:data.exportedAt||''});
       });
     });
@@ -2721,17 +2721,20 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       'Por qué está atorado: '+c.motivo,
       notas.length?'Últimas notas:\n'+notas.join('\n'):null,'','Gracias.'].filter(x=>x!==null).join('\n');
   }
-  function czEnviar(it, a){
+  async function czEnviar(it, a){
     const msg = a==='chat' ? czMsgChat(it) : czMsgDetalle(it);
-    const A = CZ_A[it.c.area]||CZ_A.gen, tel = a==='chat' ? '' : String(czCont()[A.k]||'').replace(/\D/g,'');
-    try{ navigator.clipboard && navigator.clipboard.writeText(msg); }catch(e){}
-    const num = tel ? (tel.length===10 ? '52'+tel : tel) : '';
-    window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msg), '_blank');
+    const A = CZ_A[it.c.area]||CZ_A.gen;
+    await copiarPregunta(msg);   // solo se copia: lo pegas en WhatsApp o Teams donde corresponda
     const data = branches[it.suc]; if(!data.casosEsc) data.casosEsc = {};
     (data.casosEsc[it.c.id] = data.casosEsc[it.c.id]||[]).push({ts:new Date().toISOString(), to:a==='chat'?'chat':A.k});
     saveBranches(branches);
-    toast(a==='chat' ? 'Mensaje copiado — elige el chat de tickets' : (tel ? 'Abriendo WhatsApp con '+A.quien : 'Sin teléfono de '+A.quien+': elige el contacto (mensaje copiado)'));
     renderCasosC();
+  }
+  function czResolver(it){
+    if(!confirm('¿Marcar como resuelto "'+(it.c.cliente||'este caso')+'"? Se quita de Seguimientos.')) return;
+    const data = branches[it.suc]; if(!data.casosRes) data.casosRes = {};
+    data.casosRes[it.c.id] = {ts:new Date().toISOString()};
+    saveBranches(branches); toast('Caso resuelto — ya no aparece'); renderCasosC();
   }
   function renderCasosC(){
     const wrap = $('#casosWrap'); if(!wrap) return;
@@ -2754,11 +2757,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         <div class="cz-who">${A.lbl} · ${A.quien}${it.gerente?' · gerente: '+escapeHTML(it.gerente):''}</div>
         <div class="cz-tx">${escapeHTML(c.motivo)}</div>${notas}
         <div class="cz-esc ${sinMov||!it.esc.length?'warn':''}">${escTxt}${sinMov?' · el gerente no lo ha movido hace '+movDias+' d':''}</div>
-        <div class="cz-act">${c.ticket?`<button class="cz-btn chat" data-cz="chat" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">📣 Pedir en el chat</button>`:''}<button class="cz-btn pri" data-cz="det" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">📨 Mandar a ${A.quien}</button></div></div>`;
+        <div class="cz-act">${c.ticket?`<button class="cz-btn chat" data-cz="chat" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">📋 Copiar para el chat</button>`:''}<button class="cz-btn pri" data-cz="det" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">📋 Copiar para ${A.quien}</button><button class="cz-btn" data-cz="res" data-suc="${escapeHTML(it.suc)}" data-id="${escapeHTML(c.id)}">✅ Resuelto</button></div></div>`;
     };
     const fil = [['todos','Todos'],['mai2','MAI 2'],['gen','General'],['sin','Sin escalar']].map(([k,l])=>`<button class="cz-btn ${czFiltro===k?'on':''}" data-czf="${k}">${l} · ${cuenta[k]}</button>`).join('');
     wrap.innerHTML = `<div class="cz-hd"><div class="sol-title" data-cz-tog="1">🧭 Seguimientos — créditos atorados${todos.length?`<span class="sol-n">${todos.length} · ${fmtMoney(monto)}</span>`:''} ${czOpen?'▴':'▾'}</div>`
-      + (czOpen && todos.length ? `<button class="cz-btn" data-cz-xls="1">📊 Excel</button>` : '') + (czOpen ? `<button class="cz-btn" data-cz-cfg="1">⚙ Teléfonos</button>` : '') + `</div>`
+      + (czOpen && todos.length ? `<button class="cz-btn" data-cz-xls="1">📊 Excel</button>` : '') + `</div>`
       + (czOpen ? (czCfgOpen ? `<div class="cz-cfg"><input id="czCaty" inputmode="tel" placeholder="Teléfono de Caty (10 dígitos)" value="${escapeHTML(cont.caty||'')}"><input id="czAbel" inputmode="tel" placeholder="Teléfono de Abel (10 dígitos)" value="${escapeHTML(cont.abel||'')}"></div>` : '')
         + (todos.length ? `<div class="cz-filters">${fil}</div>` + (L.length ? L.map(card).join('') : '<div class="sol-empty">Nada en este filtro ✓</div>') : '<div class="sol-empty">Sin casos atorados ✓</div>') : '');
   }
@@ -2789,7 +2792,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(t.dataset.czXls){ exportarCasos(); return; }
     if(t.dataset.czf){ czFiltro = t.dataset.czf; renderCasosC(); return; }
     if(t.dataset.cz){
-      const it = czLista().find(i=>i.suc===t.dataset.suc && i.c.id===t.dataset.id); if(it) czEnviar(it, t.dataset.cz); return;
+      const it = czLista().find(i=>i.suc===t.dataset.suc && i.c.id===t.dataset.id); if(!it) return;
+      if(t.dataset.cz==='res') czResolver(it); else czEnviar(it, t.dataset.cz); return;
     }
   });
   document.addEventListener('change', ev=>{
@@ -3628,8 +3632,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.49.0';
-  { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
+  const APP_VERSION = 'v2.49.1';
+  { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
   (function(){
