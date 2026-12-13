@@ -1730,6 +1730,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         ${c7Rows(s7, false)}
       </div>
       <div class="tg-secondary" style="margin-top:6px;">
+        <div class="tg-sec-row"><span class="tg-sec-label">💰 Por desembolsar</span><span class="tg-sec-val">${totalPorDesembolsarCount} crédito(s) — ${fmtMoney(totalPorDesembolsarMonto)}</span></div>
         ${OTROS_INDICADORES.map(o=>otroRow(o.key, o.icon, o.label)).join('')}
       </div>
       <div class="tg-secondary" style="margin-top:6px;">
@@ -1789,6 +1790,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
 
     let out = `*Resumen del día — Consola del GP*\n${fmtDate(today)}${nStale? ` (${nStale} sucursal(es) con reporte no actualizado hoy)`:''}\n\n`;
     out += `Desembolsos: ${desembCount} crédito(s) — ${fmtMoney(desembMonto)}\n`;
+    let pdN = 0, pdM = 0; totalesBranches().forEach(d=>(d.crecimiento||[]).forEach(e=>{ if(!isCrecDone(e) && e.porDesembolsar){ pdN++; pdM += (e.monto||0); } }));
+    out += `Por desembolsar: ${pdN} crédito(s) — ${fmtMoney(pdM)}\n`;
     out += `Por firmar: ${otrosSums.por_firmar.count} crédito(s) — ${fmtMoney(otrosSums.por_firmar.monto)}\n`;
     out += `En mesa: ${otrosSums.en_mesa.count} crédito(s) — ${fmtMoney(otrosSums.en_mesa.monto)}\n`;
     out += `Por enviar: ${otrosSums.por_enviar.count} crédito(s) — ${fmtMoney(otrosSums.por_enviar.monto)}\n`;
@@ -3613,7 +3616,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.48.2';
+  const APP_VERSION = 'v2.48.3';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
