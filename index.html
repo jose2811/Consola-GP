@@ -744,10 +744,10 @@ function copyList(){
   const L=srcOf(A).filter(i=>(view.filter==='arr'||view.filter==='leg'||view.filter==='lnr3'||hit(i,view.filter))&&lsubOk(i)&&anOk(i)&&(!view.suc||i.suc===view.suc)&&(!view.as||i.as===view.as)&&(view.filter!=='no'||!view.mot||((marks[i.id]||{}).mot||'')===view.mot)&&(!q||norm(i.cl).includes(q)||i.cid.includes(q)||i.id.includes(q))).sort((a,b)=>a.suc.localeCompare(b.suc)||a.as.localeCompare(b.as)||(a.fin||'').localeCompare(b.fin||''));
   if(!L.length){ view.msg='No hay clientes en esta lista.'; draw(); return; }
   const tit={lnr3:'LNR (liquidó sin renovar)',leg:'En legal',arr:'Arrastre de meses anteriores',seg:'En seguimiento',vis:'Visitas pendientes',por:'Por renovar',pt:'Pendientes',lnr:'Liquidó sin renovar',no:'No renueva',ren:'Renovados',adel:'Renovación adelantada',todos:'Vencimientos'}[view.filter];
-  let out='*'+tit+' — '+(view.filter==='lnr3'?lnrWin()+(view.lsub?' · '+LSUB[view.lsub]:''):mname(view.month))+'* ('+L.length+')\n'; let cs=null;
+  let out='📋 Esta lista sale del seguimiento de Renovaciones de la Consola (no de su agenda). Revisen estos clientes con sus asesores: les voy a preguntar por cada uno para actualizar la información (si ya renovó, si se visita, fecha compromiso o motivo si no renueva).\n\n*'+tit+' — '+(view.filter==='lnr3'?lnrWin()+(view.lsub?' · '+LSUB[view.lsub]:''):mname(view.month))+'* ('+L.length+')\n'; let cs=null;
   L.forEach((i,n)=>{ if(i.suc!==cs){ cs=i.suc; out+='\n*'+cs+'*\n'; } const m=marks[i.id]||{};
     out+=(n+1)+'. '+i.cl+' — '+money(i.mo)+(i.tel?' · 📞 '+i.tel:'')+' · '+i.as.split(' ').slice(0,2).join(' ')+' · vence '+fdate(i.fin)+(i.liq?' · liquidó '+fdate(i.liq):'')+(dirx[i.id]&&dirx[i.id].an&&!i.renew?' · análisis: '+dirx[i.id].an:'')+(i.renew?' · renovó '+fdate(i.nx.ini):'')+(i.g&&!i.renew?' · '+GL[i.g]+(i.g==='no'&&marks[i.id]&&marks[i.id].mot?' ('+marks[i.id].mot+')':'')+(i.fc&&i.g!=='no'?' · compromiso '+fdate(i.fc)+(i.cvenc?' VENCIDO':''):''):'')+(i.at>0?' · '+i.at+'d atraso':'')+(m.mot?' · '+m.mot:'')+'\n'+(view.filter==='lnr3'?(i.neg?'   🏪 '+i.neg+'\n':'')+(i.dom?'   🏠 '+i.dom+'\n':''):''); });
-  out+='\nPor favor denme el estatus de estos clientes.';
+  out=out.trimEnd();
   const ok=()=>{ view.msg='Lista copiada — lista para WhatsApp.'; draw(); };
   const fb=()=>{ const ta=document.createElement('textarea'); ta.value=out; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); let r=false; try{r=document.execCommand('copy');}catch(_){} ta.remove(); if(r) ok(); else { view.msg='No se pudo copiar.'; draw(); } };
   if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(out).then(ok,fb); else fb();
@@ -3685,7 +3685,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.52.2';
+  const APP_VERSION = 'v2.52.3';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
