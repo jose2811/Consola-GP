@@ -879,6 +879,12 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     Pídele a cada gerente que abra su Agenda del Gerente, toque "Exportar datos (JSON)" y te mande el archivo. Cárgalos aquí abajo, uno por uno o todos juntos.
   </div>
 
+  <div id="diaWrap" style="display:none;">
+    <div class="section-title">Desembolsos por día — semana actual, todas las sucursales</div>
+    <div class="day-chips" id="dayChips"></div>
+    <div class="cubeta-detail" id="dayDetail" style="display:none;"></div>
+  </div>
+
   <div class="tg-box" id="totalGeneral" style="display:none;"></div>
 
   <div class="team-dates-banner" id="directorDatesBanner" style="display:none;"></div>
@@ -899,11 +905,10 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   <input type="file" id="fileInput" accept="application/json,.json" multiple>
 
   <div id="dashboardWrap" style="display:none;">
-    <div class="section-title">🎯 Foco del día</div>
+    <div class="section-title">Sucursales cargadas</div>
+    <div id="branchesWrap"></div>
+    <div class="section-title" id="focoTitle">🎯 Foco del día</div>
     <div id="focoWrap"></div>
-    <div class="section-title">Desembolsos por día — semana actual, todas las sucursales</div>
-    <div class="day-chips" id="dayChips"></div>
-    <div class="cubeta-detail" id="dayDetail" style="display:none;"></div>
     <div class="section-title">Por cubeta — todas las sucursales</div>
     <div class="cubeta-grid" id="cubetaGrid"></div>
     <div class="cubeta-detail" id="cubetaDetail" style="display:none;"></div>
@@ -924,8 +929,6 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     <div id="desTile"></div>
     <div class="cubeta-detail" id="desDetail" style="display:none;"></div>
     </details>
-    <div class="section-title">Sucursales cargadas</div>
-    <div id="branchesWrap"></div>
   </div>
 
   <button class="archive-toggle" id="asesoresTitle" style="display:none;">👥 Equipo por sucursal (gerente y asesores) <span id="asesoresToggleChev">▾</span></button>
@@ -2487,7 +2490,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       + `<button type="button" class="foco-btn ${!selOf?'on':''}" data-foof="">Todas</button>`
       + ents.map(([k,d])=>`<button type="button" class="foco-btn ${selOf===k?'on':''}" data-foof="${escapeHTML(k)}">${lbl([k,d])}</button>`).join('')
       + '</div>';
-    h = `<div class="foco-row"><button type="button" class="foco-btn vista ${selVista==='hoy'?'on':''}" data-fovista="hoy">Hoy</button><button type="button" class="foco-btn vista ${selVista==='desp'?'on':''}" data-fovista="desp">Después</button></div>` + h;
+    h = `<div class="foco-row"><button type="button" class="foco-btn" data-foup="1">⬆ Últimas actualizaciones</button></div><div class="foco-row"><button type="button" class="foco-btn vista ${selVista==='hoy'?'on':''}" data-fovista="hoy">Hoy</button><button type="button" class="foco-btn vista ${selVista==='desp'?'on':''}" data-fovista="desp">Después</button></div>` + h;
     if(selVista==='hoy'){
       // fila 2: botones de etapa (con números) para la selección
       h += '<div class="foco-row">' + FOCO_ET.map(et=>{
@@ -2558,7 +2561,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(!focoWired){
       focoWired = true;
       wrap.addEventListener('click', ev=>{
-        const b = ev.target.closest('[data-foof],[data-fovista],[data-foet],[data-fo],[data-foverall]'); if(!b) return;
+        const b = ev.target.closest('[data-foof],[data-fovista],[data-foet],[data-fo],[data-foverall],[data-foup]'); if(!b) return;
+        if(b.hasAttribute('data-foup')){ const t = document.getElementById('lastUpdatedWrap'); const tt = (t && t.style.display!=='none') ? t : document.getElementById('totalGeneral'); if(tt) tt.scrollIntoView({behavior:'smooth', block:'start'}); return; }
         if(b.hasAttribute('data-foof')){ selOf = b.dataset.foof||null; render(); return; }
         if(b.hasAttribute('data-fovista')){ selVista = b.dataset.fovista; selEtapa = null; selDia = null; renderFoco(); return; }
         if(b.hasAttribute('data-foet')){ selEtapa = selEtapa===b.dataset.foet ? null : b.dataset.foet; renderFoco(); return; }
@@ -3338,7 +3342,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         </div>
         ${headSummaryHTML(data, dia, isStaleReport)}
         <div class="branch-body ${animKey==='b:'+sucursal?'anim':''}">
-        <button class="btn-up" data-up="1" type="button">⬆ Oficinas</button>
+        <button class="btn-up" data-gofoco="1" type="button">🎯 Foco del día de esta oficina</button>
         ${isStaleReport ? `<div class="branch-stale-warn">&#9888; El Marcador más reciente que mandaron es del ${fmtDate(dateKey)}, no de hoy.</div>` : ''}
         ${!dateKey ? `<div class="branch-stale-warn">&#9888; Este reporte no trae ningún día de Marcador capturado.</div>` : ''}
         ${ausentesHTML}
@@ -3373,6 +3377,10 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       });
     });
     wrap.querySelectorAll('.branch-card.collapsed .branch-sum').forEach(el=>el.addEventListener('click', ()=>{ const hd = el.closest('.branch-card').querySelector('.branch-head'); if(hd) hd.click(); }));
+    wrap.querySelectorAll('[data-gofoco]').forEach(btn=>btn.addEventListener('click', ()=>{
+      selOf = btn.closest('.branch-card').dataset.sucursal; selVista = 'hoy'; selEtapa = null; render();
+      const f = document.getElementById('focoTitle'); if(f) f.scrollIntoView({behavior:'smooth', block:'start'});
+    }));
     wrap.querySelectorAll('[data-action="toggle-detail"]').forEach(btn=>{
       btn.addEventListener('click', ()=>{
         const suc = btn.closest('.branch-card').dataset.sucursal;
@@ -3569,7 +3577,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     // totalGeneral y el botón de WhatsApp ya no viven dentro de dashboardWrap
     // (se reacomodaron en la pantalla), así que controlan su propio show/hide
     // con la misma condición de siempre: solo si ya hay algo cargado.
-    $('#totalGeneral').style.display = n ? '' : 'none';
+    $('#totalGeneral').style.display = n ? '' : 'none'; $('#diaWrap').style.display = n ? '' : 'none';
     renderHcAdj(); renderManual();
     $('#dirRow').style.display = n ? '' : 'none'; document.querySelector('.dir-cap').style.display = n ? '' : 'none';
     if(n){
@@ -3591,7 +3599,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     // Caja de carga: grande solo la primera vez (mientras no hay nada cargado);
     // en cuanto ya trabajas con la Consola día a día, se vuelve una línea chica.
     const box = $('#uploadBox');
-    box.classList.toggle('compact', n>0);
+    box.classList.toggle('compact', n>0); box.style.display = n>0 ? 'none' : '';
     box.querySelector('.t1').textContent = n>0 ? '+ Cargar más archivos JSON' : 'Cargar reportes de gerentes';
     if(!n) box.querySelector('.ico').textContent = '📁';
     // El Archivo histórico solo aparece en cuanto hay algo que buscar.
@@ -3620,7 +3628,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.48.4';
+  const APP_VERSION = 'v2.49.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
