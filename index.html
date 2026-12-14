@@ -2579,11 +2579,13 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const sub = falta ? `<small class="fw">⚠ ${falta} sin comentario</small>` : (faltaSub ? `<small class="fw">⏳ faltan ${faltaSub} por subir</small>` : (estanc ? `<small class="fa">⏳ ${estanc} sin movimiento</small>` : '<small>&nbsp;</small>'));
         return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" style="--stc:${et.color}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${sub}</button>`;
       };
-      // total proyectado = Por enviar a mesa + En mesa + Por firmar (lo que todavía puede desembolsarse)
-      { let tn=0, tm=0; const part=[];
-        ['pe','em','pf'].forEach(k=>{ const et=FOCO_ET.find(x=>x.k===k); let n=0,m=0;
-          bEntries().forEach(([suc,data])=>focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); }));
-          tn+=n; tm+=m; part.push(`${et.icon} ${n}`); });
+      // total proyectado = todo lo activo en Por enviar a mesa (incluye aplazadas de hoy) + En mesa + Por firmar; cuadra con el Excel del pronóstico
+      { let tn=0, tm=0, an=0; const cnt={pe:0,em:0,pf:0};
+        bEntries().forEach(([suc,data])=>(data.crecimiento||[]).forEach(e=>{
+          if(isCrecDone(e)) return;
+          const k = e.status==='promesa_mesa'?'pe':e.status==='analisis'?'em':e.status==='por_firmar'?'pf':null; if(!k) return;
+          tn++; tm+=(e.monto||0); if(k==='pe' && esAplazadoHoy(e,t) && !e.enDate) an++; else cnt[k]++; }));
+        const part=[`📤 ${cnt.pe}`].concat(an?[`⏸ ${an} aplazada(s)`]:[]).concat([`🏦 ${cnt.em}`,`✍️ ${cnt.pf}`]);
         h += `<div class="foco-total"><span>📊 Total proyectado</span><b>${tn} · ${fmtMoney(tm)}</b><small>${part.join(' + ')}</small></div>`; }
       h += '<div class="foco-row">' + FOCO_ET.slice(0,4).map(stBtn).join('') + '</div>';
       h += '<div class="foco-row">' + FOCO_ET.slice(4).map(stBtn).join('') + '</div>';
@@ -3695,7 +3697,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.53.0';
+  const APP_VERSION = 'v2.53.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
