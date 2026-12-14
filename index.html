@@ -796,7 +796,7 @@ document.addEventListener('click',e=>{
   const no=t.closest('[data-no]'); if(no){ const id=no.dataset.no, m=marks[id]=marks[id]||{}; if(!m.no&&!m.mot){ view.msg='Primero elige el motivo.'; } else m.no=!m.no; save(); draw(); return; }
   const cb=t.closest('[data-cmb]'); if(cb){ const id=cb.dataset.cmb, inp=document.querySelector('[data-cm="'+id+'"]'), x=inp&&inp.value.trim(); if(x){ const m=marks[id]=marks[id]||{}; (m.com=m.com||[]).push({d:today(),x,a:AUTOR}); m.cd=today(); m.ts=Date.now(); view.flash=id; save(); draw(); } return; }
   if(t.closest('[data-stop]')) return;
-  const row=t.closest('[data-row]'); if(row){ view.open=view.open===row.dataset.row?null:row.dataset.row; draw(); }
+  const row=t.closest('[data-row]'); if(row){ if(String(window.getSelection()||'').trim()) return; /* si está seleccionando texto para copiar, no abrir/cerrar ni redibujar (se perdía la selección) */ view.open=view.open===row.dataset.row?null:row.dataset.row; draw(); }
 });
 document.addEventListener('change',e=>{ const t=e.target; if(!t.closest('#rnvPanel')) return;
   if(t.dataset.a==='month'){ view.month=t.value; draw(); }
@@ -3713,7 +3713,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.55.1';
+  const APP_VERSION = 'v2.55.2';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
