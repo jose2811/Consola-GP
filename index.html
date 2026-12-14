@@ -1293,7 +1293,10 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const dif = (d.pipeline||[]).filter(p=>p.difs && p.difs.some(x=>x.d===hoy) && v2Stage(p)==='Por enviar');
         if(dif.length){ dia.otros.por_enviar = {count:Math.max(0,dia.otros.por_enviar.count-dif.length), monto:Math.max(0,dia.otros.por_enviar.monto-dif.reduce((t,p)=>t+(p.monto||0),0))}; }
         // Por enviar DEL DÍA (para el corte a dirección): solo lo que toca subir hoy; fuera lo aplazado hoy y lo que trae fecha de subida posterior (otro día o semana siguiente)
-        const peDia = (d.pipeline||[]).filter(p=>v2Stage(p)==='Por enviar' && !(p.difs && p.difs.some(x=>x.d===hoy)) && !(p.pl && ((p.pl.m && p.pl.m>hoy) || (p.pl.w && p.pl.w>hoy))));
+        // Si el gerente ya fijó su compromiso del día, "por enviar" = lo comprometido a subir hoy que todavía no sube. Sin compromiso fijado: lo que no trae fecha posterior.
+        const lk0 = d.dias && d.dias[hoy] && d.dias[hoy].lock, lm0 = new Set((lk0 && lk0.mesa) || []);
+        const peBase = (d.pipeline||[]).filter(p=>v2Stage(p)==='Por enviar' && !(p.difs && p.difs.some(x=>x.d===hoy)));
+        const peDia = lk0 ? peBase.filter(p=>lm0.has(p.id)) : peBase.filter(p=>!(p.pl && ((p.pl.m && p.pl.m>hoy) || (p.pl.w && p.pl.w>hoy))));
         dia.otros.por_enviar_dia = {count:peDia.length, monto:peDia.reduce((t,p)=>t+(p.monto||0),0)};
       }
       o.marcadorDias[f] = dia;
@@ -2029,13 +2032,22 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       const f = c => c ? fdd(c.d)+(c.t?' '+c.t:'')+' · '+c.x : '';
       return {ger:f(g[g.length-1]), gp:f(n[n.length-1])};
     };
-    const aoa = [['Nombre prospecto','Sucursal','Tipo de Cliente','Monto','Fecha de desembolso','Status','Último comentario del gerente','Nota GP']].concat(rows.map(r=>{ const u = ultimos(r.key); return [r.nom, r.suc, r.tipo, r.monto, r.fecha, r.status, u.ger, u.gp]; }));
+    // Marcas del día tomadas de la agenda del gerente: ¿ingresó a mesa hoy? ¿desembolsó hoy?
+    const marcas = r => {
+      const bk = r.key.slice(0,r.key.indexOf('|')), id = r.key.slice(r.key.indexOf('|')+1);
+      const data = branches[bk], e = data && (data.crecimiento||[]).find(x=>(x.id||x.name)===id);
+      return { mesa: (e && e.enDate===hoy) ? 'Sí' : '', des: (r.des || (e && e.status==='desembolsado' && e.statusDate===hoy)) ? 'Sí' : '' };
+    };
+    // Mismas columnas que el archivo diario (A-H); la I se llena sola allá. Los comentarios van en otra hoja para pegarlos desde la J.
+    const aoa = [['Nombre completo del cliente','Sucursal','Tipo de cliente','Monto','Fecha de desembolso','Estatus','Ingresa a mesa de análisis hoy','Desembolso hoy']].concat(rows.map(r=>{ const m = marcas(r); return [r.nom, r.suc, r.tipo, r.monto, r.fecha, r.status, m.mesa, m.des]; }));
     const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true});
-    ws['!cols'] = [{wch:34},{wch:16},{wch:15},{wch:12},{wch:20},{wch:36},{wch:60},{wch:50}];
+    ws['!cols'] = [{wch:34},{wch:16},{wch:15},{wch:12},{wch:20},{wch:36},{wch:18},{wch:14}];
     for(let i=1;i<aoa.length;i++){ const m = ws['D'+(i+1)]; if(m) m.z = '"$"#,##0'; const f = ws['E'+(i+1)]; if(f && f.v) f.z = 'dd/mm/yyyy'; }
+    const wc = XLSX.utils.aoa_to_sheet([['Comentarios adicionales (pegar desde la J2, mismo orden que Pronóstico)']].concat(rows.map(r=>{ const u = ultimos(r.key); return [[u.ger?'Gerente '+u.ger:'', u.gp?'GP '+u.gp:''].filter(Boolean).join('  |  ')]; })));
+    wc['!cols'] = [{wch:120}];
     const wn = XLSX.utils.aoa_to_sheet([['Sucursal','Prospecto','Status','Última nota (últimos 3 días)','Motivo de aplazamiento']].concat(notas.length?notas:[['(sin notas recientes)','','','','']]));
     wn['!cols'] = [{wch:16},{wch:34},{wch:34},{wch:60},{wch:30}];
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Pronóstico'); XLSX.utils.book_append_sheet(wb, wn, 'Revisar notas');
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Pronóstico'); XLSX.utils.book_append_sheet(wb, wc, 'Comentarios (J)'); XLSX.utils.book_append_sheet(wb, wn, 'Revisar notas');
     XLSX.writeFile(wb, 'Pronostico_desembolsos_'+hoy+'.xlsx', {cellDates:true});
     const sum = f => rows.filter(f).reduce((t,r)=>t+r.monto,0), dHoy = sum(r=>r.des), pHoy = sum(r=>r.hoy&&!r.des);
     toast((mantenidas?mantenidas+' de cortes anteriores se mantienen con su estatus · ':'')+'Excel listo · HOY al cierre: '+fmtMoney(dHoy+pHoy)+' (ya desembolsado '+fmtMoney(dHoy)+' + marcado 📌 '+fmtMoney(pHoy)+') · el resto va a mañana');
@@ -3700,7 +3712,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.54.0';
+  const APP_VERSION = 'v2.55.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
