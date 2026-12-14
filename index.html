@@ -2509,6 +2509,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           <div class="cubeta-detail-item">
             <span class="cdi-branch">${escapeHTML(e.sucursal)} · ${u?u.label:e.tipo}</span>
             ${e._g==='ok'?'✅':(e._g==='falta'?'⏳':'')} ${tipoBadge(e.tipo)}<b>${escapeHTML(e.name)}</b> — ${e.monto?fmtMoney(e.monto):'sin monto'} — ${tail!=null?tail:e._g==='ok'?'ya subió':(e._g==='falta'?'falta subir':crecStaleDays(e,today)===0?'entró hoy':crecStaleDays(e,today)+'d en esta etapa')}${stale&&!e._g?' — <b style="color:#b3261e">⚠ rezago</b>':''}
+            ${(e.status==='promesa_mesa' && !e.enDate && !cfg.custom) ? `<div style="font-size:12px;margin-top:2px;font-weight:600;color:${e.mesaPlan && e.mesaPlan<today ? '#b3261e' : '#8a5a12'};">📅 Sube a mesa: ${!e.mesaPlan ? 'hoy (sin fecha puesta)' : e.mesaPlan===today ? 'hoy' : e.mesaPlan<today ? focoDiaLbl(e.mesaPlan)+' — fecha vencida' : focoDiaLbl(e.mesaPlan)}</div>` : ''}
             ${notasHTML(e, cfg, today)}
           </div>`;
         }).join('') : `<div class="alert-empty">Nada en esta etapa por ahora.</div>`}
