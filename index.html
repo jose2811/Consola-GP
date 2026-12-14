@@ -2036,7 +2036,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const marcas = r => {
       const bk = r.key.slice(0,r.key.indexOf('|')), id = r.key.slice(r.key.indexOf('|')+1);
       const data = branches[bk], e = data && (data.crecimiento||[]).find(x=>(x.id||x.name)===id);
-      return { mesa: (e && e.enDate===hoy) ? 'Sí' : '', des: (r.des || (e && e.status==='desembolsado' && e.statusDate===hoy)) ? 'Sí' : '' };
+      return { mesa: (e && e.enDate===hoy) ? 'Sí' : '', des: (r.des || (e && ((e.status==='desembolsado' && e.statusDate===hoy) || (e.porDesembolsar && !isCrecDone(e))))) ? 'Sí' : '' };   // Sí = ya desembolsó hoy o el gerente la marcó "por desembolsar" (se desembolsa hoy)
     };
     // Mismas columnas que el archivo diario (A-H); la I se llena sola allá. Los comentarios van en otra hoja para pegarlos desde la J.
     const aoa = [['Nombre completo del cliente','Sucursal','Tipo de cliente','Monto','Fecha de desembolso','Estatus','Ingresa a mesa de análisis hoy','Desembolso hoy']].concat(rows.map(r=>{ const m = marcas(r); return [r.nom, r.suc, r.tipo, r.monto, r.fecha, r.status, m.mesa, m.des]; }));
@@ -3712,7 +3712,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.55.0';
+  const APP_VERSION = 'v2.55.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
