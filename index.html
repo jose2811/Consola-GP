@@ -1292,6 +1292,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         // Aplazados hoy ("No sube hoy"): siguen en Por enviar en la agenda, pero no cuentan en lo que se sube hoy
         const dif = (d.pipeline||[]).filter(p=>p.difs && p.difs.some(x=>x.d===hoy) && v2Stage(p)==='Por enviar');
         if(dif.length){ dia.otros.por_enviar = {count:Math.max(0,dia.otros.por_enviar.count-dif.length), monto:Math.max(0,dia.otros.por_enviar.monto-dif.reduce((t,p)=>t+(p.monto||0),0))}; }
+        // Por enviar DEL DÍA (para el corte a dirección): solo lo que toca subir hoy; fuera lo aplazado hoy y lo que trae fecha de subida posterior (otro día o semana siguiente)
+        const peDia = (d.pipeline||[]).filter(p=>v2Stage(p)==='Por enviar' && !(p.difs && p.difs.some(x=>x.d===hoy)) && !(p.pl && ((p.pl.m && p.pl.m>hoy) || (p.pl.w && p.pl.w>hoy))));
+        dia.otros.por_enviar_dia = {count:peDia.length, monto:peDia.reduce((t,p)=>t+(p.monto||0),0)};
       }
       o.marcadorDias[f] = dia;
     });
@@ -1887,7 +1890,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       const am=(data.marcadorDias[dateKey]||{}).aMesa;
       if(am){ A.mR+=am.real||0; A.mRN+=am.realN||0; A.mP+=am.proy||0; A.mPN+=am.proyN||0; }
       const ot=(data.marcadorDias[dateKey]||{}).otros||{};
-      ['en_mesa','por_enviar','por_firmar','rechazado'].forEach(k=>{ const d=ot[k]; if(d){ F[k].count+=d.count||0; F[k].monto+=d.monto||0; } });
+      ['en_mesa','por_enviar','por_firmar','rechazado'].forEach(k=>{ const d=(k==='por_enviar' && ot.por_enviar_dia) ? ot.por_enviar_dia : ot[k]; if(d){ F[k].count+=d.count||0; F[k].monto+=d.monto||0; } });
     });
     const MOSTRAR_PCT = false;   // poner true para volver a mostrar los porcentajes en los mensajes de dirección
     const pc = (r,t)=> (MOSTRAR_PCT && t) ? ` (${Math.round(((r||0)/t)*100)}%)` : '';
@@ -3697,7 +3700,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.53.1';
+  const APP_VERSION = 'v2.54.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
