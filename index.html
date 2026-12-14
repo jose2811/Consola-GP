@@ -160,6 +160,10 @@
   .foco-stage small{font-size:11px;font-weight:600;opacity:.8;}
   .foco-stage .fw{color:var(--danger);font-weight:800;}
   .foco-btn.foco-stage{border-left:4px solid var(--stc,#999);border-radius:10px;}
+  .foco-total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:#1f2a37;color:#fff;border-radius:10px;padding:10px 14px;margin:2px 0 8px;}
+  .foco-total span{font-weight:700;}
+  .foco-total b{font:700 18px 'JetBrains Mono',ui-monospace,monospace;}
+  .foco-total small{margin-left:auto;opacity:.75;font-size:12px;}
   .foco-btn.foco-stage.on{background:color-mix(in srgb, var(--stc,#999) 13%, #fff);color:var(--ink);border-color:var(--stc,#999);}
   .foco-btn.foco-stage.on .fw{color:var(--danger);}
   .foco-stage .fa{color:var(--warn);font-weight:800;}
@@ -2575,6 +2579,12 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const sub = falta ? `<small class="fw">⚠ ${falta} sin comentario</small>` : (faltaSub ? `<small class="fw">⏳ faltan ${faltaSub} por subir</small>` : (estanc ? `<small class="fa">⏳ ${estanc} sin movimiento</small>` : '<small>&nbsp;</small>'));
         return `<button type="button" class="foco-btn foco-stage ${selEtapa===et.k?'on':''}" style="--stc:${et.color}" data-foet="${et.k}"><span>${et.icon} ${et.label}</span><b>${n} · ${kf(m)}</b>${sub}</button>`;
       };
+      // total proyectado = Por enviar a mesa + En mesa + Por firmar (lo que todavía puede desembolsarse)
+      { let tn=0, tm=0; const part=[];
+        ['pe','em','pf'].forEach(k=>{ const et=FOCO_ET.find(x=>x.k===k); let n=0,m=0;
+          bEntries().forEach(([suc,data])=>focoItems(data,suc,et,t).forEach(e=>{ n++; m+=(e.monto||0); }));
+          tn+=n; tm+=m; part.push(`${et.icon} ${n}`); });
+        h += `<div class="foco-total"><span>📊 Total proyectado</span><b>${tn} · ${fmtMoney(tm)}</b><small>${part.join(' + ')}</small></div>`; }
       h += '<div class="foco-row">' + FOCO_ET.slice(0,4).map(stBtn).join('') + '</div>';
       h += '<div class="foco-row">' + FOCO_ET.slice(4).map(stBtn).join('') + '</div>';
     } else {
@@ -3685,7 +3695,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.52.4';
+  const APP_VERSION = 'v2.53.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
