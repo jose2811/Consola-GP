@@ -1318,8 +1318,15 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         // Si el gerente ya fijó su compromiso del día, "por enviar" = lo comprometido a subir hoy que todavía no sube. Sin compromiso fijado: lo que no trae fecha posterior.
         const lk0 = d.dias && d.dias[hoy] && d.dias[hoy].lock, lm0 = new Set((lk0 && lk0.mesa) || []);
         const peBase = (d.pipeline||[]).filter(p=>v2Stage(p)==='Por enviar' && !(p.difs && p.difs.some(x=>x.d===hoy)));
-        const peDia = lk0 ? peBase.filter(p=>lm0.has(p.id)) : peBase.filter(p=>!(p.pl && ((p.pl.m && p.pl.m>hoy) || (p.pl.w && p.pl.w>hoy))));
+        // Modo por día (piloto en la agenda): "sube hoy" solo si el gerente eligió HOY. Sin día / se pasó = no cuenta (ni hoy ni semana) y se muestra aparte.
+        const md0 = !!d.modoDia;
+        const peDia = lk0 ? peBase.filter(p=>lm0.has(p.id)) : md0 ? peBase.filter(p=>p.pl && p.pl.m===hoy) : peBase.filter(p=>!(p.pl && ((p.pl.m && p.pl.m>hoy) || (p.pl.w && p.pl.w>hoy))));
         dia.otros.por_enviar_dia = {count:peDia.length, monto:peDia.reduce((t,p)=>t+(p.monto||0),0)};
+        if(md0){
+          const sd = peBase.filter(p=>!(p.pl && ((p.pl.m && p.pl.m>=hoy) || (p.pl.w && p.pl.w>hoy))));
+          dia.otros.por_enviar_sin_dia = {count:sd.length, monto:sd.reduce((t,p)=>t+(p.monto||0),0)};
+          dia.otros.por_enviar = {count:Math.max(0,dia.otros.por_enviar.count-sd.length), monto:Math.max(0,dia.otros.por_enviar.monto-sd.reduce((t,p)=>t+(p.monto||0),0))};
+        }
       }
       o.marcadorDias[f] = dia;
     });
@@ -1336,6 +1343,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         porDesembolsar: !!(p.h && p.h.pin) && !(p.h.de || p.h.re),
         fechaEst: p.fechaEst||'',
         mesaPlan: (p.pl&&p.pl.m)||'',
+        modoDia: !!d.modoDia,
         semDesde: (p.pl&&p.pl.w)||'',
         motivo: p.motivo||'',
         enDate: p.h && p.h.en ? p.h.en.d : null,
@@ -1615,7 +1623,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const today = todayStr();
     let sums = {}; METRICS.forEach(m=> sums[m.key] = {real:0, compromiso:0, total:0, totalMeta:0});
     const s7 = {c7t:{n:0,m:0}, c7c:{n:0,m:0}, c7r:{n:0,m:0}};
-    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0};
+    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0}, sdG = {count:0, monto:0};
     let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0;
     let aMesaRealG=0, aMesaProyG=0, aMesaRealNG=0, aMesaProyNG=0, rezagG=0;
     const rezagItems = [];
@@ -1640,7 +1648,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         OTROS_INDICADORES.forEach(o=>{
           const d = dia.otros[o.key];
           if(d){ otrosSums[o.key].count += (d.count||0); otrosSums[o.key].monto += (d.monto||0); }
-          if(o.key==='por_enviar'){ const dh = dia.otros.por_enviar_dia || d; if(dh){ peDiaG.count += dh.count||0; peDiaG.monto += dh.monto||0; } }
+          if(o.key==='por_enviar'){ const dh = dia.otros.por_enviar_dia || d; if(dh){ peDiaG.count += dh.count||0; peDiaG.monto += dh.monto||0; } const sd0 = dia.otros.por_enviar_sin_dia; if(sd0){ sdG.count += sd0.count||0; sdG.monto += sd0.monto||0; } }
         });
       }
       const crec = data.crecimiento || [];
@@ -1737,7 +1745,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     }
     function otroRow(key, icon, label){
       const d = otrosSums[key];
-      if(key==='por_enviar') return `<div class="tg-sec-row"><span class="tg-sec-label">📤 Por subir a mesa HOY</span><span class="tg-sec-val">${peDiaG.count} crédito(s) — ${fmtMoney(peDiaG.monto)}</span></div><div class="tg-sec-row"><span class="tg-sec-label">📅 Por subir en la semana (incluye hoy)</span><span class="tg-sec-val">${d.count} crédito(s) — ${fmtMoney(d.monto)}</span></div>`;
+      if(key==='por_enviar') return (sdG.count?`<div class="tg-sec-row" style="color:#ff8a80"><span class="tg-sec-label">⚠ Por enviar SIN DÍA (no cuentan)</span><span class="tg-sec-val">${sdG.count} crédito(s) — ${fmtMoney(sdG.monto)}</span></div>`:'')+`<div class="tg-sec-row"><span class="tg-sec-label">📤 Por subir a mesa HOY</span><span class="tg-sec-val">${peDiaG.count} crédito(s) — ${fmtMoney(peDiaG.monto)}</span></div><div class="tg-sec-row"><span class="tg-sec-label">📅 Por subir en la semana (incluye hoy)</span><span class="tg-sec-val">${d.count} crédito(s) — ${fmtMoney(d.monto)}</span></div>`;
       return `<div class="tg-sec-row"><span class="tg-sec-label">${icon} ${label}</span><span class="tg-sec-val">${d.count} crédito(s) — ${fmtMoney(d.monto)}</span></div>`;
     }
 
@@ -1848,7 +1856,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   function buildTodaySummaryText(){
     const today = todayStr();
     let desembCount=0, desembMonto=0;
-    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0};
+    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0}, sdG = {count:0, monto:0};
     let fichas = {real:0, total:0};
     let approvals = {real:0, total:0};
     let nBranches = 0, nStale = 0;
@@ -1873,7 +1881,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         OTROS_INDICADORES.forEach(o=>{
           const d = dia.otros[o.key];
           if(d){ otrosSums[o.key].count += (d.count||0); otrosSums[o.key].monto += (d.monto||0); }
-          if(o.key==='por_enviar'){ const dh = dia.otros.por_enviar_dia || d; if(dh){ peDiaG.count += dh.count||0; peDiaG.monto += dh.monto||0; } }
+          if(o.key==='por_enviar'){ const dh = dia.otros.por_enviar_dia || d; if(dh){ peDiaG.count += dh.count||0; peDiaG.monto += dh.monto||0; } const sd0 = dia.otros.por_enviar_sin_dia; if(sd0){ sdG.count += sd0.count||0; sdG.monto += sd0.monto||0; } }
         });
       }
       if(dia && dia.metrics){
@@ -1895,6 +1903,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `En mesa: ${otrosSums.en_mesa.count} crédito(s) — ${fmtMoney(otrosSums.en_mesa.monto)}\n`;
     out += `Por enviar (semana): ${otrosSums.por_enviar.count} crédito(s) — ${fmtMoney(otrosSums.por_enviar.monto)}\n`;
     out += `Por subir a mesa hoy: ${peDiaG.count} crédito(s) — ${fmtMoney(peDiaG.monto)}\n`;
+    if(sdG.count) out += `Por enviar sin día elegido (no cuentan): ${sdG.count} crédito(s) — ${fmtMoney(sdG.monto)}\n`;
     out += `Rechazados: ${otrosSums.rechazado.count} crédito(s) — ${fmtMoney(otrosSums.rechazado.monto)}\n\n`;
     out += `Fichas del día: ${fichas.real}/${fichas.total}${fichasPct===null?'':` (${fichasPct}%)`}\n`;
     out += `Approvals: ${approvals.real}/${approvals.total}${approvalsPct===null?'':` (${approvalsPct}%)`}\n`;
@@ -2065,7 +2074,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       const data = branches[bk], e = data && (data.crecimiento||[]).find(x=>(x.id||x.name)===id);
       // Sí = ya ingresó a mesa hoy O le toca subir hoy (compromiso fijado; si el gerente no ha fijado, la que no trae fecha posterior). Las aplazadas hoy no.
       const lockd = !!(data && data.marcadorDias && data.marcadorDias[hoy] && data.marcadorDias[hoy].fijadoA);
-      const sube = !!e && (e.enDate===hoy || (e.status==='promesa_mesa' && !esAplazadoHoy(e,hoy) && (lockd ? !!e.compMesaHoy : !(e.mesaPlan && e.mesaPlan>hoy))));
+      const sube = !!e && (e.enDate===hoy || (e.status==='promesa_mesa' && !esAplazadoHoy(e,hoy) && (lockd ? !!e.compMesaHoy : data.modoDia ? e.mesaPlan===hoy : !(e.mesaPlan && e.mesaPlan>hoy))));
       return { mesa: sube ? 'Sí' : '', des: (r.des || (e && ((e.status==='desembolsado' && e.statusDate===hoy) || (e.porDesembolsar && !isCrecDone(e))))) ? 'Sí' : '' };   // Sí = ya desembolsó hoy o el gerente la marcó "por desembolsar" (se desembolsa hoy)
     };
     // Mismas columnas que el archivo diario (A-H); la I se llena sola allá. Los comentarios van en otra hoja para pegarlos desde la J.
@@ -2539,7 +2548,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           <div class="cubeta-detail-item">
             <span class="cdi-branch">${escapeHTML(e.sucursal)} · ${u?u.label:e.tipo}</span>
             ${e._g==='ok'?'✅':(e._g==='falta'?'⏳':'')} ${tipoBadge(e.tipo)}<b>${escapeHTML(e.name)}</b> — ${e.monto?fmtMoney(e.monto):'sin monto'} — ${tail!=null?tail:e._g==='ok'?'ya subió':(e._g==='falta'?'falta subir':crecStaleDays(e,today)===0?'entró hoy':crecStaleDays(e,today)+'d en esta etapa')}${stale&&!e._g?' — <b style="color:#b3261e">⚠ rezago</b>':''}
-            ${(e.status==='promesa_mesa' && !e.enDate && !cfg.custom) ? `<div style="font-size:12px;margin-top:2px;font-weight:600;color:${e.mesaPlan && e.mesaPlan<today ? '#b3261e' : '#8a5a12'};">📅 Sube a mesa: ${!e.mesaPlan ? 'hoy (sin fecha puesta)' : e.mesaPlan===today ? 'hoy' : e.mesaPlan<today ? focoDiaLbl(e.mesaPlan)+' — fecha vencida' : focoDiaLbl(e.mesaPlan)}</div>` : ''}
+            ${(e.status==='promesa_mesa' && !e.enDate && !cfg.custom) ? `<div style="font-size:12px;margin-top:2px;font-weight:600;color:${e.mesaPlan && e.mesaPlan<today ? '#b3261e' : '#8a5a12'};">📅 Sube a mesa: ${!e.mesaPlan ? (e.modoDia ? '⚠ SIN DÍA — no cuenta' : 'hoy (sin fecha puesta)') : e.mesaPlan===today ? 'hoy' : e.mesaPlan<today ? focoDiaLbl(e.mesaPlan)+' — fecha vencida' : focoDiaLbl(e.mesaPlan)}</div>` : ''}
             ${notasHTML(e, cfg, today)}
           </div>`;
         }).join('') : `<div class="alert-empty">Nada en esta etapa por ahora.</div>`}
@@ -3745,7 +3754,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.58.2';
+  const APP_VERSION = 'v2.59.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
