@@ -2020,11 +2020,13 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const des = e.status==='desembolsado' && e.statusDate===hoy;           // ya desembolsado HOY
         const st = des ? ['Desembolsado',-1] : ST[e.status]; if(!des && (!st || isCrecDone(e))) return;
         const apl = !des && esAplazadoHoy(e, hoy);
+        // Modo por día: sin día elegido (o que se pasó) no se inventa fecha en el Excel
+        const sd = !des && !!data.modoDia && e.status==='promesa_mesa' && !apl && !e.porDesembolsar && !(e.fechaEst && e.fechaEst>=hoy) && !(e.mesaPlan && e.mesaPlan>=hoy);
         const hoyD = new Date(hoy+'T12:00:00');
         const com = (e.comments||[]).slice().sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
         const ult = com.length ? com[com.length-1] : null;
         const mf=(!des&&e.status==='promesa_mesa'&&!apl&&e.mesaPlan&&e.mesaPlan>hoy)?e.mesaPlan:null;   // planeada para subir a mesa después de hoy
-        rows.push({key:k+'|'+(e.id||e.name), suc:data.sucursal||k, nom:e.name, tipo:TIPO[e.tipo]||e.tipo||'', monto:e.monto||0, fecha:des?hoyD:(e.fechaEst&&e.fechaEst>=hoy)?new Date(e.fechaEst+'T12:00:00'):apl?null:mf?sigHabil(mf):(e.porDesembolsar?hoyD:man), status:mf?'Por enviar (sube a mesa '+DOWC[new Date(mf+'T12:00:00').getDay()]+' '+mf.slice(8,10)+'/'+mf.slice(5,7)+')':st[0], ord:st[1], hoy:des||(!apl&&!!e.porDesembolsar&&!(e.fechaEst&&e.fechaEst>hoy)), des});
+        rows.push({key:k+'|'+(e.id||e.name), suc:data.sucursal||k, nom:e.name, tipo:TIPO[e.tipo]||e.tipo||'', monto:e.monto||0, fecha:des?hoyD:(e.fechaEst&&e.fechaEst>=hoy)?new Date(e.fechaEst+'T12:00:00'):apl||sd?null:mf?sigHabil(mf):(e.porDesembolsar?hoyD:man), status:sd?'Por enviar (SIN DÍA)':mf?'Por enviar (sube a mesa '+DOWC[new Date(mf+'T12:00:00').getDay()]+' '+mf.slice(8,10)+'/'+mf.slice(5,7)+')':st[0], ord:st[1], hoy:des||(!apl&&!!e.porDesembolsar&&!(e.fechaEst&&e.fechaEst>hoy)), des});
         if(apl || (ult && dayGap(ult.date||hoy, hoy)<=3)) notas.push([data.sucursal||k, e.name, apl?st[0]+' — aplazado hoy (sin fecha)':st[0], ult ? (ult.date||'')+' '+(ult.text||'') : '', apl?((e.difs||[]).filter(x=>x.d===hoy).map(x=>x.motivo).filter(Boolean).join('; ')):'']);
       });
     });
@@ -3754,7 +3756,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.59.0';
+  const APP_VERSION = 'v2.59.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
