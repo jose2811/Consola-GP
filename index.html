@@ -1611,7 +1611,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const today = todayStr();
     let sums = {}; METRICS.forEach(m=> sums[m.key] = {real:0, compromiso:0, total:0, totalMeta:0});
     const s7 = {c7t:{n:0,m:0}, c7c:{n:0,m:0}, c7r:{n:0,m:0}};
-    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0});
+    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0};
     let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0;
     let aMesaRealG=0, aMesaProyG=0, aMesaRealNG=0, aMesaProyNG=0, rezagG=0;
     const rezagItems = [];
@@ -1636,6 +1636,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         OTROS_INDICADORES.forEach(o=>{
           const d = dia.otros[o.key];
           if(d){ otrosSums[o.key].count += (d.count||0); otrosSums[o.key].monto += (d.monto||0); }
+          if(o.key==='por_enviar'){ const dh = dia.otros.por_enviar_dia || d; if(dh){ peDiaG.count += dh.count||0; peDiaG.monto += dh.monto||0; } }
         });
       }
       const crec = data.crecimiento || [];
@@ -1732,6 +1733,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     }
     function otroRow(key, icon, label){
       const d = otrosSums[key];
+      if(key==='por_enviar') return `<div class="tg-sec-row"><span class="tg-sec-label">📤 Por subir a mesa HOY</span><span class="tg-sec-val">${peDiaG.count} crédito(s) — ${fmtMoney(peDiaG.monto)}</span></div><div class="tg-sec-row"><span class="tg-sec-label">📅 Por subir en la semana (incluye hoy)</span><span class="tg-sec-val">${d.count} crédito(s) — ${fmtMoney(d.monto)}</span></div>`;
       return `<div class="tg-sec-row"><span class="tg-sec-label">${icon} ${label}</span><span class="tg-sec-val">${d.count} crédito(s) — ${fmtMoney(d.monto)}</span></div>`;
     }
 
@@ -1842,7 +1844,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   function buildTodaySummaryText(){
     const today = todayStr();
     let desembCount=0, desembMonto=0;
-    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0});
+    let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0};
     let fichas = {real:0, total:0};
     let approvals = {real:0, total:0};
     let nBranches = 0, nStale = 0;
@@ -1867,6 +1869,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         OTROS_INDICADORES.forEach(o=>{
           const d = dia.otros[o.key];
           if(d){ otrosSums[o.key].count += (d.count||0); otrosSums[o.key].monto += (d.monto||0); }
+          if(o.key==='por_enviar'){ const dh = dia.otros.por_enviar_dia || d; if(dh){ peDiaG.count += dh.count||0; peDiaG.monto += dh.monto||0; } }
         });
       }
       if(dia && dia.metrics){
@@ -1886,7 +1889,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `Por desembolsar: ${pdN} crédito(s) — ${fmtMoney(pdM)}\n`;
     out += `Por firmar: ${otrosSums.por_firmar.count} crédito(s) — ${fmtMoney(otrosSums.por_firmar.monto)}\n`;
     out += `En mesa: ${otrosSums.en_mesa.count} crédito(s) — ${fmtMoney(otrosSums.en_mesa.monto)}\n`;
-    out += `Por enviar: ${otrosSums.por_enviar.count} crédito(s) — ${fmtMoney(otrosSums.por_enviar.monto)}\n`;
+    out += `Por enviar (semana): ${otrosSums.por_enviar.count} crédito(s) — ${fmtMoney(otrosSums.por_enviar.monto)}\n`;
+    out += `Por subir a mesa hoy: ${peDiaG.count} crédito(s) — ${fmtMoney(peDiaG.monto)}\n`;
     out += `Rechazados: ${otrosSums.rechazado.count} crédito(s) — ${fmtMoney(otrosSums.rechazado.monto)}\n\n`;
     out += `Fichas del día: ${fichas.real}/${fichas.total}${fichasPct===null?'':` (${fichasPct}%)`}\n`;
     out += `Approvals: ${approvals.real}/${approvals.total}${approvalsPct===null?'':` (${approvalsPct}%)`}\n`;
@@ -1937,7 +1941,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const today = todayStr();
     const pc = (r,t)=> t ? ` (${Math.round(((r||0)/t)*100)}%)` : '';
     const T = {des:{r:0,c:0}, fich:{r:0,t:0}, m17:{r:0,t:0}, apr:{r:0,t:0}, m860:{r:0,c:0}, mesa:{r:0,p:0}, semDes:0, semMeta:0, c7:{tn:0,tm:0,cn:0,cm:0,rn:0,rm:0}};
-    const O = {por_firmar:{count:0,monto:0}, en_mesa:{count:0,monto:0}, por_enviar:{count:0,monto:0}, rechazado:{count:0,monto:0}};
+    const O = {por_firmar:{count:0,monto:0}, en_mesa:{count:0,monto:0}, por_enviar:{count:0,monto:0}, rechazado:{count:0,monto:0}}; const OD = {count:0,monto:0};
     const lines = []; let nStale = 0;
     Object.keys(branches).sort().forEach(suc=>{
       const data = branches[suc];
@@ -1953,7 +1957,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       T.m860.r += m8.real||0; T.m860.c += m8.compromiso||0;
       if(m.c7t){ T.c7.tn+=m.c7t.n||0; T.c7.tm+=m.c7t.m||0; } if(m.c7c){ T.c7.cn+=m.c7c.n||0; T.c7.cm+=m.c7c.m||0; } if(m.c7r){ T.c7.rn+=m.c7r.n||0; T.c7.rm+=m.c7r.m||0; }
       T.mesa.r += am.real||0; T.mesa.p += am.proy||0;
-      if(dia && dia.otros) Object.keys(O).forEach(k=>{ const d=dia.otros[k]; if(d){ O[k].count+=d.count||0; O[k].monto+=d.monto||0; } });
+      if(dia && dia.otros) Object.keys(O).forEach(k=>{ const d=dia.otros[k]; if(d){ O[k].count+=d.count||0; O[k].monto+=d.monto||0; } if(k==='por_enviar'){ const dh=dia.otros.por_enviar_dia||d; if(dh){ OD.count+=dh.count||0; OD.monto+=dh.monto||0; } } });
       weekDatesUpTo(today).forEach(d=>{ const dd=data.marcadorDias&&data.marcadorDias[d]; if(dd&&dd.metrics&&dd.metrics.desembolso) T.semDes += dd.metrics.desembolso.real||0; });
       T.semMeta += metaSemanaEfectiva(data, mondayOf(today)).meta||0;
       lines.push(`• *${data.sucursal||suc}*${dateKey!==today?' (sin actualizar hoy)':''}\n   Desemb ${fmtMoney(des.real||0)}/${fmtMoney(des.compromiso||0)}${pc(des.real,des.compromiso)} · Mesa ${fmtMoney(am.real||0)}/${fmtMoney(am.proy||0)}\n   Fichas ${fi.real||0}/${fi.total||0} · Mora 1-7 ${m7.real||0}/${m7.total||0} · Approvals ${ap.real||0}/${ap.total||0}`);
@@ -1971,7 +1975,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `Real 7 días: ${T.c7.rn} x ${fmtMoney(T.c7.rm)}\n`;
     out += `Subió hoy a mesa: ${fmtMoney(T.mesa.r)}/${fmtMoney(T.mesa.p)}${pc(T.mesa.r,T.mesa.p)}\n\n`;
     out += `*Embudo*\n`;
-    out += `Pendiente de subir a mesa: ${O.por_enviar.count} — ${fmtMoney(O.por_enviar.monto)}\n`;
+    out += `Por subir a mesa hoy: ${OD.count} — ${fmtMoney(OD.monto)}\n`;
+    out += `Por subir en la semana (incluye hoy): ${O.por_enviar.count} — ${fmtMoney(O.por_enviar.monto)}\n`;
     out += `En mesa: ${O.en_mesa.count} — ${fmtMoney(O.en_mesa.monto)}\n`;
     out += `Por firmar: ${O.por_firmar.count} — ${fmtMoney(O.por_firmar.monto)}\n`;
     out += `Rechazados (semana): ${O.rechazado.count} — ${fmtMoney(O.rechazado.monto)}\n\n`;
@@ -3733,7 +3738,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.57.0';
+  const APP_VERSION = 'v2.58.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
