@@ -3211,6 +3211,9 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // con días en la etapa — ámbar/rojo con los mismos límites que la Agenda — más rechazos
   // de la semana con su motivo.
   function lockMesHoy(data){ const f=(data.exportedAt?toDateStr(new Date(data.exportedAt)):todayStr()); const lk=data.dias&&data.dias[f]&&data.dias[f].lock; return new Set((lk&&lk.mesa)||[]); }
+  // Último comentario de la cuenta (nota del gerente o motivo de "no sube hoy", lo más reciente): se muestra siempre junto al nombre, en cualquier caja donde aparezca
+  const comTxt = p => { const arr=[]; (p.notas||[]).forEach(n=>{ if(n&&n.x) arr.push({k:(n.d||'')+' '+(n.t||''), x:n.x}); }); (p.difs||[]).forEach(d=>{ if(d&&d.motivo) arr.push({k:(d.d||'')+' '+(d.t||''), x:'No sube hoy: '+d.motivo}); });
+    if(!arr.length) return ''; arr.sort((x,y)=>x.k.localeCompare(y.k)); return ' — 💬 "'+escapeHTML(arr[arr.length-1].x)+'"'; };
   function v2EtapasHTML(sucursal, data, today, mid){
     if(!data.v2) return mid||'';
     const pip = data.pipeV2 || [];
@@ -3229,11 +3232,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const faltan = pip.filter(p=>lockMesHoy(data).has(p.id) && !(p.h && (p.h.en||p.h.de||p.h.re)));
     h += renderCompromisoBox(sucursal, 'v2-subio', subieron, {
       icon:'✅', label:'Ya subieron hoy a mesa', cls:'today',
-      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)} — ${p.h.en.t||''}</div>`
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)} — ${p.h.en.t||''}${comTxt(p)}</div>`
     });
     h += renderCompromisoBox(sucursal, 'v2-falta', faltan, {
       icon:'⏳', label:'Faltan por subir (compromiso de hoy)', cls: faltan.length?'warn':'today',
-      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''}</div>`
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''}${comTxt(p)}</div>`
     });
     const lkD = (()=>{ const f=(data.exportedAt?toDateStr(new Date(data.exportedAt)):todayStr()); const lk=data.dias&&data.dias[f]&&data.dias[f].lock; return new Set((lk&&lk.des)||[]); })();
     const amtP = p => (p.h&&p.h.de&&p.montoAut!=null)?p.montoAut:(p.monto||0);
@@ -3242,15 +3245,15 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const desRech = pip.filter(p=>lkD.has(p.id) && p.h && p.h.re);
     h += renderCompromisoBox(sucursal, 'v2-deshoy', desHoy, {
       icon:'💰', label:'Desembolsados hoy', cls:'today',
-      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(amtP(p))}${(p.montoAut!=null&&p.montoAut!==p.monto)?' (solicitado '+fmtMoney(p.monto)+')':''}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${p.h.de.t||''}</div>`
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(amtP(p))}${(p.montoAut!=null&&p.montoAut!==p.monto)?' (solicitado '+fmtMoney(p.monto)+')':''}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${p.h.de.t||''}${comTxt(p)}</div>`
     });
     h += renderCompromisoBox(sucursal, 'v2-despend', desPend, {
       icon:'⏳', label:'Pendiente del compromiso de desembolso', cls: desPend.length?'warn':'today',
-      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${v2Stage(p)}</div>`
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${v2Stage(p)}${comTxt(p)}</div>`
     });
     h += renderCompromisoBox(sucursal, 'v2-desrech', desRech, {
       icon:'✗', label:'Del compromiso, rechazados', cls:'danger',
-      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)} — ${p.motivo?escapeHTML(p.motivo):'<b>sin motivo</b>'}</div>`
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)} — ${p.motivo?escapeHTML(p.motivo):'<b>sin motivo</b>'}${comTxt(p)}</div>`
     });
     const difHoy = pip.filter(p=>p.difs && p.difs.some(x=>x.d===today) && !(p.h&&(p.h.en||p.h.de||p.h.re)));
     h += renderCompromisoBox(sucursal, 'v2-dif', difHoy, {
@@ -3265,8 +3268,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         icon, label: (st==='Por enviar'?'Pendiente de subir a mesa':st) + (worst===2?' · ⚠ con rezago':''), cls: worst===2 ? 'danger' : (worst===1 ? 'warn' : 'today'),
         itemBuilder: p => {
           const n = v2DaysInStage(p, today), as = asesorNameFor(data, p.asesor);
-          const nota = (p.notas&&p.notas.length) ? p.notas[p.notas.length-1].x : '';
-          return `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${p.monto?fmtMoney(p.monto):'sin monto'}${as?' · '+escapeHTML(as):''} — <span style="${col(v2Lvl(p,today))}">${n===0?'hoy':n+'d en '+(st==='Por enviar'?'pendiente':st)}</span>${nota?' — "'+escapeHTML(nota)+'"':''}</div>`;
+          return `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${p.monto?fmtMoney(p.monto):'sin monto'}${as?' · '+escapeHTML(as):''} — <span style="${col(v2Lvl(p,today))}">${n===0?'hoy':n+'d en '+(st==='Por enviar'?'pendiente':st)}</span>${comTxt(p)}</div>`;
         }
       });
     });
@@ -3274,7 +3276,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const rech = pip.filter(p=>p.h && p.h.re && p.h.re.d>=mon && p.h.re.d<=today);
     h += renderCompromisoBox(sucursal, 'v2-rech', rech, {
       icon:'⛔', label:'Rechazados de la semana', cls:'danger',
-      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${p.monto?fmtMoney(p.monto):'sin monto'} — ${fmtDate(p.h.re.d)} — ${p.motivo?escapeHTML(p.motivo):'<b>sin motivo</b>'}</div>`
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${p.monto?fmtMoney(p.monto):'sin monto'} — ${fmtDate(p.h.re.d)} — ${p.motivo?escapeHTML(p.motivo):'<b>sin motivo</b>'}${comTxt(p)}</div>`
     });
     return h;
   }
@@ -3718,7 +3720,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.56.0';
+  const APP_VERSION = 'v2.56.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
