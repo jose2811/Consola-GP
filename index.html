@@ -1337,6 +1337,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     o.pipeV2 = d.pipeline || [];
     const lk = d.dias && d.dias[hoy] && d.dias[hoy].lock;
     const lockMes = new Set((lk && lk.mesa) || []);
+    const lockDes = new Set((lk && lk.des) || []);
     o.crecimiento = o.pipeV2.map(p=>{
       const st = v2Stage(p), last = v2Last(p), pe = p.h && p.h.pe;
       return {
@@ -1352,6 +1353,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         motivo: p.motivo||'',
         enDate: p.h && p.h.en ? p.h.en.d : null,
         compMesaHoy: lockMes.has(p.id),
+        fueraDes: !!lk && !!(p.h && p.h.pin) && !lockDes.has(p.id),   // marcado 'se desembolsa hoy' DESPUÉS de fijar: fuera del compromiso
         comments: (p.notas||[]).map(n=>({text:n.x, date:n.d, time:n.t})),
         difs: (p.difs||[]).map(x=>({d:x.d, t:x.t, motivo:x.motivo}))
       };
@@ -1628,7 +1630,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     let sums = {}; METRICS.forEach(m=> sums[m.key] = {real:0, compromiso:0, total:0, totalMeta:0});
     const s7 = {c7t:{n:0,m:0}, c7c:{n:0,m:0}, c7r:{n:0,m:0}};
     let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0}, sdG = {count:0, monto:0};
-    let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0;
+    let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0, fueraDesCount = 0, fueraDesMonto = 0;
     let aMesaRealG=0, aMesaProyG=0, aMesaRealNG=0, aMesaProyNG=0, rezagG=0;
     const rezagItems = [];
     let faltaN=0, faltaM=0, difN=0, difM=0;
@@ -1675,6 +1677,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       const porDesembolsar = crec.filter(e=>!isCrecDone(e) && e.porDesembolsar);
       totalPorDesembolsarCount += porDesembolsar.length;
       totalPorDesembolsarMonto += porDesembolsar.reduce((s,e)=>s+(e.monto||0),0);
+      { const fu = porDesembolsar.filter(e=>e.fueraDes); fueraDesCount += fu.length; fueraDesMonto += fu.reduce((s,e)=>s+(e.monto||0),0); }
 
       const metaBranch = metaSemanaEfectiva(data, monToday).meta;
       if(metaBranch>0){ metaGeneral += metaBranch; nBranchesConMeta++; }
@@ -1797,6 +1800,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       </div>
       <div class="tg-secondary" style="margin-top:6px;">
         <div class="tg-sec-row"><span class="tg-sec-label">💰 Por desembolsar</span><span class="tg-sec-val">${totalPorDesembolsarCount} crédito(s) — ${fmtMoney(totalPorDesembolsarMonto)}</span></div>
+        ${fueraDesCount?`<div class="tg-sec-row" style="color:#ffcc80"><span class="tg-sec-label">⚠ …de ellos, FUERA de compromiso</span><span class="tg-sec-val">${fueraDesCount} crédito(s) — ${fmtMoney(fueraDesMonto)}</span></div>`:''}
         ${OTROS_INDICADORES.map(o=>otroRow(o.key, o.icon, o.label)).join('')}
       </div>
       <div class="tg-secondary" style="margin-top:6px;">
@@ -3291,6 +3295,12 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       icon:'⏳', label:'Pendiente del compromiso de desembolso', cls: desPend.length?'warn':'today',
       itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${v2Stage(p)}${comTxt(p)}</div>`
     });
+    const lkDia = (()=>{ const f=(data.exportedAt?toDateStr(new Date(data.exportedAt)):todayStr()); return !!(data.dias&&data.dias[f]&&data.dias[f].lock); })();
+    const desFuera = lkDia ? pip.filter(p=>p.h && p.h.pin && !(p.h.de||p.h.re) && !lkD.has(p.id)) : [];
+    h += renderCompromisoBox(sucursal, 'v2-desfuera', desFuera, {
+      icon:'⚠', label:'Desembolsa hoy, FUERA del compromiso (marcado después de fijar)', cls: desFuera.length?'warn':'today',
+      itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(amtP(p))}${asesorNameFor(data,p.asesor)?' · '+escapeHTML(asesorNameFor(data,p.asesor)):''} — ${v2Stage(p)}${comTxt(p)}</div>`
+    });
     h += renderCompromisoBox(sucursal, 'v2-desrech', desRech, {
       icon:'✗', label:'Del compromiso, rechazados', cls:'danger',
       itemBuilder: p => `<div class="branch-gap-item">${tipoBadge(p.tipo)}<b>${escapeHTML(p.name)}</b> — ${fmtMoney(p.monto)} — ${p.motivo?escapeHTML(p.motivo):'<b>sin motivo</b>'}${comTxt(p)}</div>`
@@ -3760,7 +3770,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.60.1';
+  const APP_VERSION = 'v2.61.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
