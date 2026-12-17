@@ -1317,6 +1317,10 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         // Por enviar DEL DÍA (para el corte a dirección): solo lo que toca subir hoy; fuera lo aplazado hoy y lo que trae fecha de subida posterior (otro día o semana siguiente)
         // Si el gerente ya fijó su compromiso del día, "por enviar" = lo comprometido a subir hoy que todavía no sube. Sin compromiso fijado: lo que no trae fecha posterior.
         const lk0 = d.dias && d.dias[hoy] && d.dias[hoy].lock, lm0 = new Set((lk0 && lk0.mesa) || []);
+        // "Por desembolsar" es un hecho del expediente (marcado 📌 y sin cerrar), no el compromiso fijado: si lo marcaron después de fijar, igual existe.
+        // (El compromiso de la mañana, Des $real/$compromiso, no se toca: sigue fijo.)
+        { const pdl = (d.pipeline||[]).filter(p=>p.h && p.h.pin && !p.h.de && !p.h.re);
+          dia.otros.por_desembolsar = {count:pdl.length, monto:pdl.reduce((t,p)=>t+(((p.h.pf||p.h.de)&&p.montoAut!=null)?p.montoAut:(p.monto||0)),0)}; }
         const peBase = (d.pipeline||[]).filter(p=>v2Stage(p)==='Por enviar' && !(p.difs && p.difs.some(x=>x.d===hoy)));
         // Modo por día (piloto en la agenda): "sube hoy" solo si el gerente eligió HOY. Sin día / se pasó = no cuenta (ni hoy ni semana) y se muestra aparte.
         const md0 = !!d.modoDia;
@@ -3756,7 +3760,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.60.0';
+  const APP_VERSION = 'v2.60.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
