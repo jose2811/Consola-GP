@@ -1024,18 +1024,15 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
 
   // Mismas 5 métricas que la Agenda del Gerente (si ahí se agrega/quita una métrica,
   // hay que reflejarlo aquí también — son archivos separados, no comparten código).
-  // Cuentas en 7 días (antes «riesgo de brinco»): universo, compromiso del día y real del día; cada uno con # de cuentas y monto.
-  const C7 = [['c7t','Cuentas en 7 días','⏰'],['c7c','Compromiso del día','🎯'],['c7r','Real del día','✅']];
   const nfmt = v => (v==null ? '—' : String(v));
-  // Renglones de «Cuentas en 7 días» (universo, compromiso, real). Real lleva % vs compromiso (en cuentas).
-  function c7Rows(src, cardMode){
-    const t = src.c7t||{}, c = src.c7c||{}, r = src.c7r||{};
-    const pct = (t.m>0) ? pctOf(r.m, t.m) : pctOf(r.n, t.n), gc = (t.m>0) ? gapClass(r.m, t.m) : gapClass(r.n, t.n);
-    const falN = c.n>0 ? Math.max(0,(c.n||0)-(r.n||0)) : 0, falM = c.m>0 ? Math.max(0,(c.m||0)-(r.m||0)) : 0;
-    const row = (icon,label,o,extra) => cardMode
-      ? `<div class="mm-row"><span class="mm-label">${icon} ${label}</span><span class="mm-val">${nfmt(o.n)} · ${fmtMoney(o.m||0)}</span><span class="mm-chip ${extra?gc:''}">${extra?(pct===null?'—':pct+'%'):' '}</span></div>`
-      : `<div class="tg-sec-row"><span class="tg-sec-label">${icon} ${label}</span><span class="tg-sec-right"><span class="tg-sec-val">${nfmt(o.n)} · ${fmtMoney(o.m||0)}</span>${extra?`<span class="tg-sec-chip ${gc}">${pct===null?'—':pct+'%'}</span>`:''}</span></div>`;
-    return row('⏰','Cuentas en 7 días',t) + row('✅','Real',r,true);
+  // «Bajó de 1–7» ($): avance de la mora 1–7 en pesos, acumulado del día. El gerente lo captura en positivo
+  // (solo en cortes y cierre, nunca en compromiso); en consola y mensajes siempre se muestra como baja (negativo).
+  const fmtBaja = v => (v>0?'-':'') + fmtMoney(Math.abs(v||0));
+  function b17Row(src, cardMode){
+    const b = src && src.b17; if(!b || b.m==null) return '';
+    return cardMode
+      ? `<div class="mm-row"><span class="mm-label">⬇️ Bajó de 1–7</span><span class="mm-val">${fmtBaja(b.m)}</span><span class="mm-chip"> </span></div>`
+      : `<div class="tg-sec-row"><span class="tg-sec-label">⬇️ Bajó de 1–7</span><span class="tg-sec-right"><span class="tg-sec-val">${fmtBaja(b.m)}</span></span></div>`;
   }
   const METRICS = [
     {key:'fichas',      label:'Fichas del día',     unit:'count', hasTotal:true, noCompromiso:true},
@@ -1166,9 +1163,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   const MAN_FIELDS = [
     ['fichas','Fichas del día',['real','total']],
     ['mora17','Mora 1–7 días',['real','total']],
-    ['c7t','⏰ Cuentas en 7 días',['n','m']],
-    ['c7c','🎯 Compromiso 7 días',['n','m']],
-    ['c7r','✅ Real 7 días',['n','m']],
+    ['b17','⬇️ Bajó de 1–7 ($)',['m']],
     ['desembolso','Desembolso ($)',['real','compromiso']],
     ['prospeccion','Approvals',['real','total']],
     ['mora8mas','Mora 8–60 días ($)',['real','compromiso']],
@@ -1181,7 +1176,6 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       if(f==='_metas'){ Object.keys(man._metas||{}).forEach(m=>{ if(man._metas[m]>0) o.metasSemanales[m] = {meta:man._metas[m]}; }); return; }
       const metrics = {};
       MAN_FIELDS.forEach(([k])=>{ const v = man[f][k]; if(!v) return; metrics[k] = {...v}; if(k==='prospeccion') metrics[k].totalMeta = v.total||0; });
-      if(man[f].riesgo && man[f].riesgo.real && !metrics.c7t) metrics.c7t = {n:null, m:man[f].riesgo.real};
       if(Object.keys(metrics).length) o.marcadorDias[f] = {metrics};
     });
     const t = todayStr(); if(Object.keys(o.marcadorDias).length || Object.keys(o.metasSemanales).length){ if(!o.marcadorDias[t]) o.marcadorDias[t] = {metrics:{}}; return o; }
@@ -1297,9 +1291,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         metrics:{
           fichas:{real:(r.fichas&&r.fichas.real)||0, total:(r.fichas&&r.fichas.total)||0},
           mora17:{real:(r.mora17&&r.mora17.real)||0, total:(r.mora17&&r.mora17.total)||0},
-          c7t:r.c7?{n:r.c7.tn,m:r.c7.tm}:{n:null,m:(r.riesgo&&(r.riesgo.monto!=null?r.riesgo.monto:r.riesgo.comp))||0},
-          c7c:r.c7?{n:r.c7.cn,m:r.c7.cm}:{n:null,m:0},
-          c7r:r.c7?{n:r.c7.rn,m:r.c7.rm}:{n:null,m:0},
+          b17:{m:(r.b17==null?null:r.b17)},
           desembolso:{real:(r.desembolso&&r.desembolso.real)||0, compromiso:(r.desembolso&&r.desembolso.comp)||0, realN:(r.desembolso&&r.desembolso.realN)||0, compN:(r.desembolso&&r.desembolso.compN)||0},
           prospeccion:{real:(r.approvals&&r.approvals.real)||0, total:(r.approvals&&r.approvals.total)||0},
           mora8mas:{real:(r.mora860&&r.mora860.real)||0, compromiso:(r.mora860&&r.mora860.comp)||0}
@@ -1628,7 +1620,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const wrap = $('#totalGeneral');
     const today = todayStr();
     let sums = {}; METRICS.forEach(m=> sums[m.key] = {real:0, compromiso:0, total:0, totalMeta:0});
-    const s7 = {c7t:{n:0,m:0}, c7c:{n:0,m:0}, c7r:{n:0,m:0}};
+    const s17 = {b17:{m:null}};
     let otrosSums = {}; OTROS_INDICADORES.forEach(o=> otrosSums[o.key] = {count:0, monto:0}); let peDiaG = {count:0, monto:0}, sdG = {count:0, monto:0};
     let totalPosibleCount = 0, totalPosibleMonto = 0, totalPorDesembolsarCount = 0, totalPorDesembolsarMonto = 0, fueraDesCount = 0, fueraDesMonto = 0;
     let aMesaRealG=0, aMesaProyG=0, aMesaRealNG=0, aMesaProyNG=0, rezagG=0;
@@ -1649,7 +1641,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
           if(d){ sums[m.key].real += (d.real||0); sums[m.key].compromiso += (d.compromiso||0); sums[m.key].total += (d.total||0); sums[m.key].totalMeta += (m.key==='prospeccion' ? approvalsMetaOf(d) : 0); }
         });
       }
-      if(dia && dia.metrics){ C7.forEach(([k])=>{ const d = dia.metrics[k]; if(d){ s7[k].n += d.n||0; s7[k].m += d.m||0; } }); }
+      if(dia && dia.metrics && dia.metrics.b17 && dia.metrics.b17.m!=null){ s17.b17.m = (s17.b17.m||0) + dia.metrics.b17.m; }
       if(dia && dia.otros){
         OTROS_INDICADORES.forEach(o=>{
           const d = dia.otros[o.key];
@@ -1795,9 +1787,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         ${secRow('mora17','Mora 1–7 días')}
         ${secRow('prospeccion','Approvals')}
       </div>
-      <div class="tg-secondary" style="margin-top:6px;">
-        ${c7Rows(s7, false)}
-      </div>
+      ${s17.b17.m==null ? '' : `<div class="tg-secondary" style="margin-top:6px;">${b17Row(s17, false)}</div>`}
       <div class="tg-secondary" style="margin-top:6px;">
         <div class="tg-sec-row"><span class="tg-sec-label">💰 Por desembolsar</span><span class="tg-sec-val">${totalPorDesembolsarCount} crédito(s) — ${fmtMoney(totalPorDesembolsarMonto)}</span></div>
         ${fueraDesCount?`<div class="tg-sec-row" style="color:#ffcc80"><span class="tg-sec-label">⚠ …de ellos, FUERA de compromiso</span><span class="tg-sec-val">${fueraDesCount} crédito(s) — ${fmtMoney(fueraDesMonto)}</span></div>`:''}
@@ -1920,7 +1910,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   }
   function buildDireccionText(modo){
     const today = todayStr();
-    const A = {fi:{r:0,t:0}, ap:{r:0,t:0}, m8:{r:0,c:0}, c7:{tn:0,tm:0,cn:0,cm:0,rn:0,rm:0}, dN:0, dC:0, dR:0, dRN:0, mR:0, mRN:0, mP:0, mPN:0};
+    const A = {fi:{r:0,t:0}, ap:{r:0,t:0}, m8:{r:0,c:0}, b17:null, dN:0, dC:0, dR:0, dRN:0, mR:0, mRN:0, mP:0, mPN:0};
     const F = {en_mesa:{count:0,monto:0}, por_enviar:{count:0,monto:0}, por_firmar:{count:0,monto:0}, rechazado:{count:0,monto:0}};
     let nStale = 0;
     totalesBranches().forEach(data=>{
@@ -1931,7 +1921,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       if(m.fichas){ A.fi.r+=m.fichas.real||0; A.fi.t+=m.fichas.total||0; }
       if(m.prospeccion){ A.ap.r+=m.prospeccion.real||0; A.ap.t+=m.prospeccion.total||0; }
       if(m.mora8mas){ A.m8.r+=m.mora8mas.real||0; A.m8.c+=m.mora8mas.compromiso||0; }
-      if(m.c7t){ A.c7.tn+=m.c7t.n||0; A.c7.tm+=m.c7t.m||0; } if(m.c7c){ A.c7.cn+=m.c7c.n||0; A.c7.cm+=m.c7c.m||0; } if(m.c7r){ A.c7.rn+=m.c7r.n||0; A.c7.rm+=m.c7r.m||0; }
+      if(m.b17 && m.b17.m!=null) A.b17 = (A.b17||0) + m.b17.m;
       if(m.desembolso){ A.dN+=m.desembolso.compN||0; A.dC+=m.desembolso.compromiso||0; A.dR+=m.desembolso.real||0; A.dRN+=m.desembolso.realN||0; }
       const am=(data.marcadorDias[dateKey]||{}).aMesa;
       if(am){ A.mR+=am.real||0; A.mRN+=am.realN||0; A.mP+=am.proy||0; A.mPN+=am.proyN||0; }
@@ -1951,17 +1941,17 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `Approvals ${A.ap.r}/${A.ap.t}${pct1(A.ap.r,A.ap.t,true)}\n`;
     out += `Desembolsos ${x(A.dN, fmtMoney(A.dC))}\n`;
     out += `8-60 \n`;
+    out += (modo==='corte' || modo==='cierre') && A.b17!=null ? `1-7 ${fmtBaja(A.b17)}\n` : `1-7 \n`;   // compromiso: en blanco (lo llena dirección/GP); corte y cierre: lo que bajó, en negativo
     out += `Firmado ${x(A.dRN, k(A.dR))}\n`;
     out += `Por firmar ${x(F.por_firmar.count, k(F.por_firmar.monto))}\n`;
     out += `MA ${x(F.en_mesa.count, k(F.en_mesa.monto))}\n`;
     out += `Por enviar a MA ${x(F.por_enviar.count, k(F.por_enviar.monto))}\n`;
-    out += `En 7 días: ${x(A.c7.rn, fmtMoney(A.c7.rm))} / ${x(A.c7.tn, fmtMoney(A.c7.tm))}`;   // real obtenido / cuentas que teníamos en 7 días
-    return out;
+    return out.replace(/\n$/,'');
   }
   function buildTeamSummaryText(){
     const today = todayStr();
     const pc = (r,t)=> t ? ` (${Math.round(((r||0)/t)*100)}%)` : '';
-    const T = {des:{r:0,c:0}, fich:{r:0,t:0}, m17:{r:0,t:0}, apr:{r:0,t:0}, m860:{r:0,c:0}, mesa:{r:0,p:0}, semDes:0, semMeta:0, c7:{tn:0,tm:0,cn:0,cm:0,rn:0,rm:0}};
+    const T = {des:{r:0,c:0}, fich:{r:0,t:0}, m17:{r:0,t:0}, apr:{r:0,t:0}, m860:{r:0,c:0}, mesa:{r:0,p:0}, semDes:0, semMeta:0, b17:null};
     const O = {por_firmar:{count:0,monto:0}, en_mesa:{count:0,monto:0}, por_enviar:{count:0,monto:0}, rechazado:{count:0,monto:0}}; const OD = {count:0,monto:0};
     const lines = []; let nStale = 0;
     Object.keys(branches).sort().forEach(suc=>{
@@ -1976,7 +1966,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       T.m17.r += m7.real||0; T.m17.t += m7.total||0;
       T.apr.r += ap.real||0; T.apr.t += ap.total||0;
       T.m860.r += m8.real||0; T.m860.c += m8.compromiso||0;
-      if(m.c7t){ T.c7.tn+=m.c7t.n||0; T.c7.tm+=m.c7t.m||0; } if(m.c7c){ T.c7.cn+=m.c7c.n||0; T.c7.cm+=m.c7c.m||0; } if(m.c7r){ T.c7.rn+=m.c7r.n||0; T.c7.rm+=m.c7r.m||0; }
+      if(m.b17 && m.b17.m!=null) T.b17 = (T.b17||0) + m.b17.m;
       T.mesa.r += am.real||0; T.mesa.p += am.proy||0;
       if(dia && dia.otros) Object.keys(O).forEach(k=>{ const d=dia.otros[k]; if(d){ O[k].count+=d.count||0; O[k].monto+=d.monto||0; } if(k==='por_enviar'){ const dh=dia.otros.por_enviar_dia||d; if(dh){ OD.count+=dh.count||0; OD.monto+=dh.monto||0; } } });
       weekDatesUpTo(today).forEach(d=>{ const dd=data.marcadorDias&&data.marcadorDias[d]; if(dd&&dd.metrics&&dd.metrics.desembolso) T.semDes += dd.metrics.desembolso.real||0; });
@@ -1991,9 +1981,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(T.semMeta>0) out += `Meta semanal: ${fmtMoney(T.semDes)}/${fmtMoney(T.semMeta)}${pc(T.semDes,T.semMeta)}\n`;
     out += `Approvals: ${T.apr.r}/${T.apr.t}${pc(T.apr.r,T.apr.t)}\n`;
     out += `Mora 8–60: ${fmtMoney(T.m860.r)}/${fmtMoney(T.m860.c)}\n`;
-    out += `Cuentas en 7 días: ${T.c7.tn} x ${fmtMoney(T.c7.tm)}\n`;
-    out += `Compromiso 7 días: ${T.c7.cn} x ${fmtMoney(T.c7.cm)}\n`;
-    out += `Real 7 días: ${T.c7.rn} x ${fmtMoney(T.c7.rm)}\n`;
+    if(T.b17!=null) out += `Bajó de 1–7: ${fmtBaja(T.b17)}\n`;
     out += `Subió hoy a mesa: ${fmtMoney(T.mesa.r)}/${fmtMoney(T.mesa.p)}${pc(T.mesa.r,T.mesa.p)}\n\n`;
     out += `*Embudo*\n`;
     out += `Por subir a mesa hoy: ${OD.count} — ${fmtMoney(OD.monto)}\n`;
@@ -3346,9 +3334,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     h += chip(`<b>1-7</b> ${m17.real||0}/${m17.total||0}`, gapClass(m17.real, m17.total));
     h += chip(`<b>Des</b> ${fmtMoney(des.real||0)}/${fmtMoney(des.compromiso||0)}${pd===null?'':' · '+pd+'%'}`, gapClass(des.real, des.compromiso));
     if(!stale){ if(dia && dia.fijadoA) h += chipx(`🔒 ${dia.fijadoAuto?'auto ':''}${dia.fijadoA}`,''); else h += chip('🔓 sin fijar','warn'); }
-    const c7c = m.c7c||{}, c7r = m.c7r||{};
-    if(c7c.m>0){ const p7 = pctOf(c7r.m, c7c.m); h += chipx(`⏰ 7 días ${fmtMoney(c7r.m||0)} / ${fmtMoney(c7c.m)}${p7===null?'':' · '+p7+'%'}`, gapClass(c7r.m, c7c.m)); }
-    else if(c7c.n>0) h += chipx(`⏰ 7 días ${c7r.n||0}/${c7c.n}`, gapClass(c7r.n, c7c.n));
+    if(m.b17 && m.b17.m!=null) h += chipx(`⬇️ 1–7 ${fmtBaja(m.b17.m)}`, '');
     return `<div class="branch-sum">${h}</div>`;
   }
   function renderBranches(){
@@ -3406,7 +3392,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         });
         const _by = {}; METRICS.forEach((m,i)=>{ _by[m.key] = _arr[i]; });
         // Mismo orden que la Agenda del Gerente: lo que se llena en la junta primero, lo que se llena solo al final
-        metricsHTML = (_by.prospeccion||'') + (_by.fichas||'') + (_by.mora17||'') + c7Rows(dia.metrics, true) + (_by.mora8mas||'')
+        metricsHTML = (_by.prospeccion||'') + (_by.fichas||'') + (_by.mora17||'') + b17Row(dia.metrics, true) + (_by.mora8mas||'')
           + '<div class="mm-autohd">⚙️ Se llena solo con sus cuentas</div>' + (_by.desembolso||'');
       }
       // Asesores fuera de la meta (vacaciones / baja programada) — así se ve por qué
@@ -3770,7 +3756,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.61.0';
+  const APP_VERSION = 'v2.62.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
