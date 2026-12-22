@@ -2921,6 +2921,21 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // Versión de la Agenda del Gerente que ya debe estar corriendo todo mundo. Subir este número cada vez que se publique una agenda nueva
   // (además, si algún reporte trae una versión más nueva que esta, esa pasa a ser la de referencia).
   const AGENDA_ACTUAL = '2.31.0';
+  // La consola además le pregunta sola a GitHub Pages cuál es la agenda publicada (mismo dominio, otra carpeta) y guarda la respuesta;
+  // si no puede (sin señal, otra ruta), usa la constante de arriba.
+  const AGENDA_REF_KEY = 'director:agendaRef', AGENDA_URL = '../agenda-gerente-v2/index.html';
+  function agendaRemota(){ try{ const r = JSON.parse(lsGet(AGENDA_REF_KEY)||'null'); return r && r.v ? r.v : null; }catch(e){ return null; } }
+  async function consultarAgendaPublicada(){
+    try{
+      const r0 = (()=>{ try{ return JSON.parse(lsGet(AGENDA_REF_KEY)||'null'); }catch(e){ return null; } })();
+      if(r0 && Date.now()-r0.t < 20*60*1000) return;   // máx. una consulta cada 20 min
+      const ctl = new AbortController(); const to = setTimeout(()=>ctl.abort(), 9000);
+      const r = await fetch(AGENDA_URL+'?chk='+Date.now(), {cache:'no-store', signal:ctl.signal}); clearTimeout(to);
+      if(!r.ok) return;
+      const m = /const VERSION='([^']+)'/.exec(await r.text());
+      if(m){ lsSet(AGENDA_REF_KEY, JSON.stringify({v:m[1], t:Date.now()})); renderLastUpdated(); }
+    }catch(e){}
+  }
   const verParts = v => String(v||'').split('.').map(x=>parseInt(x,10)||0);
   const verCmp = (a,b)=>{ const x=verParts(a), y=verParts(b); for(let i=0;i<3;i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)-(y[i]||0); } return 0; };
   function renderLastUpdated(){
@@ -2930,7 +2945,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const entries = Object.entries(branches);
     if(!entries.length){ wrap.style.display = 'none'; return; }
     wrap.style.display = '';
-    let verRef = AGENDA_ACTUAL; entries.forEach(([,d])=>{ if(d.version && verCmp(d.version, verRef)>0) verRef = d.version; });
+    let verRef = AGENDA_ACTUAL; const vr = agendaRemota(); if(vr && verCmp(vr, verRef)>0) verRef = vr; entries.forEach(([,d])=>{ if(d.version && verCmp(d.version, verRef)>0) verRef = d.version; });
     const rows = entries.map(([sucursal, data])=>{
       const dateKey = data.marcadorDias && data.marcadorDias[today] ? today : latestMarcadorDate(data);
       const isFresh = dateKey === today;
@@ -3766,7 +3781,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.63.0';
+  const APP_VERSION = 'v2.63.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
@@ -3832,6 +3847,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   })();
 
   render();
+  consultarAgendaPublicada();
   renderBuzonStatus(); // muestra de inmediato el estado de la última actualización (aunque sea de antes)
   fetchFromBuzon(true); // al abrir la consola, jala lo más nuevo y actualiza el banner de estado (sin toast)
 })();
