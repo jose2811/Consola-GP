@@ -2918,6 +2918,11 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     if(ev.target.id==='czCaty'||ev.target.id==='czAbel'){ lsSet(CZ_KEY, JSON.stringify({caty:($('#czCaty')||{}).value||'', abel:($('#czAbel')||{}).value||''})); toast('Teléfonos guardados'); }
   });
 
+  // Versión de la Agenda del Gerente que ya debe estar corriendo todo mundo. Subir este número cada vez que se publique una agenda nueva
+  // (además, si algún reporte trae una versión más nueva que esta, esa pasa a ser la de referencia).
+  const AGENDA_ACTUAL = '2.31.0';
+  const verParts = v => String(v||'').split('.').map(x=>parseInt(x,10)||0);
+  const verCmp = (a,b)=>{ const x=verParts(a), y=verParts(b); for(let i=0;i<3;i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)-(y[i]||0); } return 0; };
   function renderLastUpdated(){
     const wrap = $('#lastUpdatedWrap');
     const list = $('#lastUpdatedList');
@@ -2925,6 +2930,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     const entries = Object.entries(branches);
     if(!entries.length){ wrap.style.display = 'none'; return; }
     wrap.style.display = '';
+    let verRef = AGENDA_ACTUAL; entries.forEach(([,d])=>{ if(d.version && verCmp(d.version, verRef)>0) verRef = d.version; });
     const rows = entries.map(([sucursal, data])=>{
       const dateKey = data.marcadorDias && data.marcadorDias[today] ? today : latestMarcadorDate(data);
       const isFresh = dateKey === today;
@@ -2936,14 +2942,18 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
       // que "todavía no sabemos".
       const nAsesores = Array.isArray(data.asesores) ? data.asesores.filter(a=>a.activo!==false).length : null;
       const nSol = solicitudesPorEstado().pend.filter(it=>it.suc===sucursal).length;
-      return { sucursal, nombre: data.sucursal||sucursal, isFresh, exportedStr, sortTime, nAsesores, nSol, compBajo: !!compromisoAlerta(sucursal, data) };
+      return { sucursal, nombre: data.sucursal||sucursal, isFresh, exportedStr, sortTime, nAsesores, nSol, compBajo: !!compromisoAlerta(sucursal, data), ver: data.version||null, verVieja: !data.version || verCmp(data.version, verRef)<0 };
     });
     rows.sort((a,b)=> a.sortTime - b.sortTime);
+    const nViejas = rows.filter(r=>r.verVieja).length;
+    const ttl = document.querySelector('#lastUpdatedWrap .last-updated-title');
+    if(ttl) ttl.innerHTML = 'Última actualización por sucursal' + (nViejas ? ` <span style="color:#b45309;text-transform:none;letter-spacing:0">· ${nViejas} con agenda sin actualizar</span>` : '');
     list.innerHTML = rows.map(r=>`
       <button type="button" class="lu-row" data-jump="${escapeHTML(r.sucursal)}">
         ${r.nAsesores===null ? '' : `<span class="lu-asesores" title="Asesores activos capturados en Mi Equipo">👥 ${r.nAsesores}</span>`}
         <span class="lu-name">${escapeHTML(r.nombre)}</span>
         ${r.nSol ? `<span class="lu-sol" title="Solicitudes pendientes de este gerente">📌 ${r.nSol}</span>` : ''}
+        ${r.verVieja ? `<span class="lu-flag" style="background:#fff3e0;color:#b45309" title="Esta oficina manda con la agenda ${r.ver?'v'+escapeHTML(r.ver):'muy vieja (sin versión)'}; la actual es v${escapeHTML(verRef)}. Pídele que recargue con WiFi.">🔄 ${r.ver?'v'+escapeHTML(r.ver):'vieja'}</span>` : ''}
         ${r.compBajo ? '<span class="lu-flag" title="El compromiso de desembolso bajó hoy">⚠ compromiso bajó</span>' : ''}
         <span class="lu-time ${r.isFresh?'lu-fresh':'lu-stale'}">${r.isFresh?'✓':'⚠'} ${r.exportedStr}</span>
       </button>`).join('');
@@ -3756,7 +3766,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.62.1';
+  const APP_VERSION = 'v2.63.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
