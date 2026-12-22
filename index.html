@@ -1941,12 +1941,12 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     out += `Approvals ${A.ap.r}/${A.ap.t}${pct1(A.ap.r,A.ap.t,true)}\n`;
     out += `Desembolsos ${x(A.dN, fmtMoney(A.dC))}\n`;
     out += `8-60 \n`;
-    out += (modo==='corte' || modo==='cierre') && A.b17!=null ? `1-7 ${fmtBaja(A.b17)}\n` : `1-7 \n`;   // compromiso: en blanco (lo llena dirección/GP); corte y cierre: lo que bajó, en negativo
     out += `Firmado ${x(A.dRN, k(A.dR))}\n`;
     out += `Por firmar ${x(F.por_firmar.count, k(F.por_firmar.monto))}\n`;
     out += `MA ${x(F.en_mesa.count, k(F.en_mesa.monto))}\n`;
     out += `Por enviar a MA ${x(F.por_enviar.count, k(F.por_enviar.monto))}\n`;
-    return out.replace(/\n$/,'');
+    out += (modo==='corte' || modo==='cierre') && A.b17!=null ? `1-7 ${fmtBaja(A.b17)}` : `1-7 `;   // al final; compromiso: en blanco (lo llena dirección/GP); corte y cierre: lo que bajó, en negativo
+    return out;
   }
   function buildTeamSummaryText(){
     const today = todayStr();
@@ -3756,7 +3756,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.62.0';
+  const APP_VERSION = 'v2.62.1';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
