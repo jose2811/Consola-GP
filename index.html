@@ -2007,6 +2007,8 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   const FESTIVOS = new Set(['2026-12-25','2027-01-01','2027-02-01','2027-03-15','2027-03-25','2027-03-26','2027-05-01','2027-09-16','2027-11-15','2027-12-25']);
   const isoD = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   function sigHabil(iso){ const d = new Date(iso+'T12:00:00'); do{ d.setDate(d.getDate()+1); }while(d.getDay()===0||d.getDay()===6||FESTIVOS.has(isoD(d))); return d; }
+  // Optimista: lo que sube a mesa un día se proyecta para desembolsar ESE MISMO día (domingo y festivos pasan al siguiente día hábil).
+  function mismoHabil(iso){ const d = new Date(iso+'T12:00:00'); while(d.getDay()===0||FESTIVOS.has(isoD(d))) d.setDate(d.getDate()+1); return d; }
   function loadXlsx(){ return new Promise((res,rej)=>{ if(window.XLSX) return res(); const sc=document.createElement('script'); sc.src='xlsx.mini.min.js'; sc.onload=()=>res(); sc.onerror=()=>rej(new Error('Abre la consola una vez con internet para cargar el generador de Excel.')); document.head.appendChild(sc); }); }
   async function exportarPronostico(){
     const hoy = todayStr(), man = sigHabil(hoy);
@@ -2025,7 +2027,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
         const com = (e.comments||[]).slice().sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
         const ult = com.length ? com[com.length-1] : null;
         const mf=(!des&&e.status==='promesa_mesa'&&!apl&&e.mesaPlan&&e.mesaPlan>hoy)?e.mesaPlan:null;   // planeada para subir a mesa después de hoy
-        rows.push({key:k+'|'+(e.id||e.name), suc:data.sucursal||k, nom:e.name, tipo:TIPO[e.tipo]||e.tipo||'', monto:e.monto||0, fecha:des?hoyD:(e.fechaEst&&e.fechaEst>=hoy)?new Date(e.fechaEst+'T12:00:00'):apl||sd?null:mf?sigHabil(mf):(e.porDesembolsar?hoyD:man), status:sd?'Por enviar (SIN DÍA)':mf?'Por enviar (sube a mesa '+DOWC[new Date(mf+'T12:00:00').getDay()]+' '+mf.slice(8,10)+'/'+mf.slice(5,7)+')':st[0], ord:st[1], hoy:des||(!apl&&!!e.porDesembolsar&&!(e.fechaEst&&e.fechaEst>hoy)), des});
+        rows.push({key:k+'|'+(e.id||e.name), suc:data.sucursal||k, nom:e.name, tipo:TIPO[e.tipo]||e.tipo||'', monto:e.monto||0, fecha:des?hoyD:(e.fechaEst&&e.fechaEst>=hoy)?new Date(e.fechaEst+'T12:00:00'):apl||sd?null:mf?mismoHabil(mf):(e.porDesembolsar?hoyD:(e.status==='promesa_mesa'?mismoHabil(hoy):man)), status:sd?'Por enviar (SIN DÍA)':mf?'Por enviar (sube a mesa '+DOWC[new Date(mf+'T12:00:00').getDay()]+' '+mf.slice(8,10)+'/'+mf.slice(5,7)+')':st[0], ord:st[1], hoy:des||(!apl&&!!e.porDesembolsar&&!(e.fechaEst&&e.fechaEst>hoy)), des});
         if(apl || (ult && dayGap(ult.date||hoy, hoy)<=3)) notas.push([data.sucursal||k, e.name, apl?st[0]+' — aplazado hoy (sin fecha)':st[0], ult ? (ult.date||'')+' '+(ult.text||'') : '', apl?((e.difs||[]).filter(x=>x.d===hoy).map(x=>x.motivo).filter(Boolean).join('; ')):'']);
       });
     });
@@ -3784,7 +3786,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.63.2';
+  const APP_VERSION = 'v2.64.0';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
