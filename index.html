@@ -2003,7 +2003,10 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
   // Por firmar / En mesa / Por enviar sale el siguiente día hábil, salvo lo aplazado hoy. Si el gerente puso
   // una "fecha estimada de desembolso" en el expediente, esa fecha manda. ("no sube hoy"), que queda sin fecha. Las notas recientes van en una 2ª hoja para revisar.
   const DOWC=['dom','lun','mar','mié','jue','vie','sáb'];
-  function sigHabil(iso){ const d = new Date(iso+'T12:00:00'); do{ d.setDate(d.getDate()+1); }while(d.getDay()===0||d.getDay()===6); return d; }
+  // Días que no hay desembolso aunque sean entre semana (festivos oficiales y bancarios). Agregar los del año siguiente cuando haga falta.
+  const FESTIVOS = new Set(['2026-12-25','2027-01-01','2027-02-01','2027-03-15','2027-03-25','2027-03-26','2027-05-01','2027-09-16','2027-11-15','2027-12-25']);
+  const isoD = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  function sigHabil(iso){ const d = new Date(iso+'T12:00:00'); do{ d.setDate(d.getDate()+1); }while(d.getDay()===0||d.getDay()===6||FESTIVOS.has(isoD(d))); return d; }
   function loadXlsx(){ return new Promise((res,rej)=>{ if(window.XLSX) return res(); const sc=document.createElement('script'); sc.src='xlsx.mini.min.js'; sc.onload=()=>res(); sc.onerror=()=>rej(new Error('Abre la consola una vez con internet para cargar el generador de Excel.')); document.head.appendChild(sc); }); }
   async function exportarPronostico(){
     const hoy = todayStr(), man = sigHabil(hoy);
@@ -3781,7 +3784,7 @@ idbGet('cartera').then(c=>{ if(c){ cart=c; const m=monthsList(), mes=today().sli
     $('#btnModoPrueba').addEventListener('click',()=>{ if(confirm('Vas a entrar a la consola de PRUEBA: solo verás reportes de prueba y tus datos reales no se tocan. ¿Entrar?')) flip(true); });
   })();
 
-  const APP_VERSION = 'v2.63.1';
+  const APP_VERSION = 'v2.63.2';
   { const vt=document.getElementById('vtag'); if(vt) vt.textContent = APP_VERSION; const fv=document.getElementById('footVer'); if(fv) fv.textContent = APP_VERSION; }
 
   /* ===== Buscar actualización (sin romper nada si no hay red) ===== */
